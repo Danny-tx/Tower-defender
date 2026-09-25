@@ -1,0 +1,488 @@
+package com.ambato.td.juego;
+
+import com.ambato.td.estructuras.Cola;
+import com.ambato.td.estructuras.ColaPrioridad;
+import com.ambato.td.estructuras.Pila;
+import com.ambato.td.modelo.*;
+
+import java.io.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Scanner;
+
+/**
+ * Orquesta el game loop completo: genera oleadas, mueve enemigos, hace
+ * disparar a las defensas, gestiona la economía y muestra el menú de
+ * consola al jugador. Esta es la Fase 1 (solo consola) del proyecto.
+ */
+public class Juego {
+
+    private static final String ARCHIVO_RECORD = "record.txt";
+
+    private final Scanner sc = new Scanner(System.in);
+    private final MazoEnemigos mazo = new MazoEnemigos();
+
+    private Jugador jugador;
+    private GestorOleadas gestorOleadas;
+    private Pila<Defensa> defensas;
+    private Cola<Enemigo> colaActual;
+    private boolean juegoActivo;
+
+    public void iniciar() {
+        mostrarBienvenida();
+        boolean hardcore = preguntarModoHardcore();
+
+        jugador = new Jugador(hardcore);
+        gestorOleadas = new GestorOleadas(mazo, hardcore);
+        defensas = new Pila<>();
+        colaActual = gestorOleadas.generarOleada(jugador.getOleadaActual());
+        juegoActivo = true;
+
+        while (juegoActivo) {
+            mostrarEstado();
+            mostrarMenu();
+            int opcion = leerEntero("Elige una opción: ");
+            procesarOpcion(opcion);
+
+            if (!jugador.estaVivo()) {
+                terminarJuego();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // MENÚ Y ACCIONES DEL JUGADOR
+    // ------------------------------------------------------------------
+
+    private void mostrarMenu() {
+        System.out.println("\n--- MENÚ ---");
+        System.out.println("1. Colocar nueva defensa");
+        System.out.println("2. Mover/quitar última defensa (tope de la pila)");
+        System.out.println("3. Mejorar una defensa");
+        System.out.println("4. Comprar/cambiar munición de una defensa");
+        if (!jugador.isModoHardcore()) {
+            System.out.println("5. Comprar vida (+15, costo: " + jugador.getCostoProximaCompraDeVida() + " pts)");
+        }
+        System.out.println("6. Avanzar turno");
+        System.out.println("7. Ver detalles de una defensa");
+        System.out.println("0. Salir del juego");
+    }
+
+    private void procesarOpcion(int opcion) {
+        switch (opcion) {
+            case 1: colocarDefensa(); break;
+            case 2: moverOQuitarDefensa(); break;
+            case 3: mejorarDefensa(); break;
+            case 4: cambiarMunicion(); break;
+            case 5:
+                if (!jugador.isModoHardcore()) comprarVida();
+                else System.out.println("No disponible en modo hardcore.");
+                break;
+            case 6: avanzarTurno(); break;
+            case 7: verDetalleDefensa(); break;
+            case 0: juegoActivo = false; break;
+            default: System.out.println("Opción inválida.");
+        }
+    }
+
+    private void colocarDefensa() {
+        System.out.println("Elige el tipo de defensa:");
+        System.out.println("1. Chasqui (rápido, daño bajo, rango corto) - 20 pts");
+        System.out.println("2. Artesano de Quisapincha (lento, daño alto, rango largo) - 35 pts");
+        System.out.println("3. Vendedora de Choclos (balanceada) - 25 pts");
+        int tipo = leerEntero("Tipo: ");
+
+        int costo;
+        switch (tipo) {
+            case 1: costo = 20; break;
+            case 2: costo = 35; break;
+            case 3: costo = 25; break;
+            default:
+                System.out.println("Tipo inválido.");
+                return;
+        }
+
+        if (!jugador.gastarPuntos(costo)) {
+            System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
+            return;
+        }
+
+        int posicion = leerEntero("¿En qué posición del camino la colocas? (0 a " + Enemigo.getTotalPasosCamino() + "): ");
+        Defensa nueva;
+        switch (tipo) {
+            case 1: nueva = new DefensaChasqui(posicion); break;
+            case 2: nueva = new DefensaArtesano(posicion); break;
+            default: nueva = new DefensaVendedora(posicion); break;
+        }
+        defensas.apilar(nueva);
+        System.out.println(nueva.getNombre() + " colocado(a) en la posición " + posicion + ".");
+    }
+
+    private void moverOQuitarDefensa() {
+        if (defensas.estaVacia()) {
+            System.out.println("No hay defensas colocadas.");
+            return;
+        }
+        Defensa tope = defensas.verTope();
+        System.out.println("La última defensa colocada es: " + tope);
+        System.out.println("1. Moverla a otra posición");
+        System.out.println("2. Quitarla del mapa");
+        System.out.println("0. Cancelar");
+        int opcion = leerEntero("Elige: ");
+
+        if (opcion == 1) {
+            int nuevaPos = leerEntero("Nueva posición (0 a " + Enemigo.getTotalPasosCamino() + "): ");
+            tope.setPosicionEnCamino(nuevaPos);
+            System.out.println(tope.getNombre() + " se movió a la posición " + nuevaPos + ".");
+        } else if (opcion == 2) {
+            Defensa removida = defensas.desapilar();
+            System.out.println(removida.getNombre() + " fue removido(a) del mapa.");
+        } else {
+            System.out.println("Cancelado.");
+        }
+    }
+
+    private static final int COSTO_MEJORAR_NIVEL = 15;
+    private static final int COSTO_ELEGIR_RAMA = 20;
+
+    private void mejorarDefensa() {
+        Defensa d = elegirDefensa();
+        if (d == null) return;
+
+        if (d.puedeElegirRama()) {
+            System.out.println(d.getNombre() + " está lista para elegir rama de mejora (costo: "
+                    + COSTO_ELEGIR_RAMA + " pts):");
+            System.out.println("1. Rama RÁPIDA (más disparos por turno)");
+            System.out.println("2. Rama DOBLE (proyectil doble, más daño)");
+            int rama = leerEntero("Elige rama: ");
+            RamaMejora ramaElegida;
+            if (rama == 1) {
+                ramaElegida = RamaMejora.RAPIDA;
+            } else if (rama == 2) {
+                ramaElegida = RamaMejora.DOBLE;
+            } else {
+                System.out.println("Opción inválida.");
+                return;
+            }
+            if (!jugador.gastarPuntos(COSTO_ELEGIR_RAMA)) {
+                System.out.println("No tienes suficientes puntos (necesitas " + COSTO_ELEGIR_RAMA + ").");
+                return;
+            }
+            try {
+                d.elegirRama(ramaElegida);
+                System.out.println("¡" + d.getNombre() + " eligió su rama de especialización!");
+            } catch (IllegalStateException e) {
+                System.out.println("Error: " + e.getMessage());
+                jugador.ganarPuntos(COSTO_ELEGIR_RAMA); // reembolso si algo salió mal
+            }
+            return;
+        }
+
+        System.out.println("Mejorar " + d.getNombre() + " cuesta " + COSTO_MEJORAR_NIVEL + " pts.");
+        if (!jugador.gastarPuntos(COSTO_MEJORAR_NIVEL)) {
+            System.out.println("No tienes suficientes puntos (necesitas " + COSTO_MEJORAR_NIVEL + ").");
+            return;
+        }
+        try {
+            d.mejorar();
+            System.out.println(d.getNombre() + " ahora está en: " + d.getNivelActual());
+        } catch (IllegalStateException e) {
+            System.out.println("Error: " + e.getMessage());
+            jugador.ganarPuntos(COSTO_MEJORAR_NIVEL); // reembolso si no se pudo mejorar
+        }
+    }
+
+    private void cambiarMunicion() {
+        Defensa d = elegirDefensa();
+        if (d == null) return;
+
+        System.out.println("Elige municiones para el patrón (puedes elegir varias = combo):");
+        System.out.println("1. Normal (Choclo con queso) - gratis");
+        System.out.println("2. Congelante (Granizada de la Chimborazo) - 5 pts c/u");
+        System.out.println("3. Perforante (Espina de cabuya) - 6 pts c/u");
+        System.out.println("4. Explosiva (Pólvora de vísperas) - 8 pts c/u");
+        System.out.println("Ingresa los números separados por espacio (ej: 2 2 1 4) y ENTER:");
+        String linea = sc.nextLine();
+        String[] partes = linea.trim().split("\\s+");
+
+        List<Municion> patron = new ArrayList<>();
+        int costoTotal = 0;
+        for (String parte : partes) {
+            Municion m = crearMunicionPorOpcion(parte.trim());
+            if (m == null) {
+                System.out.println("Opción inválida ignorada: " + parte);
+                continue;
+            }
+            patron.add(m);
+            costoTotal += m.getCosto();
+        }
+
+        if (patron.isEmpty()) {
+            System.out.println("No se cargó ningún patrón.");
+            return;
+        }
+
+        if (!jugador.gastarPuntos(costoTotal)) {
+            System.out.println("No tienes suficientes puntos (necesitas " + costoTotal + ").");
+            return;
+        }
+
+        System.out.println("¿Reemplazar el patrón actual (1) o extenderlo (2)?");
+        int modo = leerEntero("Elige: ");
+        boolean reemplazar = (modo != 2);
+        d.cargarMunicion(patron, reemplazar);
+        System.out.println("Patrón de munición actualizado para " + d.getNombre() + ": " + d.getInventario().representarComoTexto());
+    }
+
+    private Municion crearMunicionPorOpcion(String opcion) {
+        switch (opcion) {
+            case "1": return new MunicionNormal();
+            case "2": return new MunicionCongelante();
+            case "3": return new MunicionPerforante();
+            case "4": return new MunicionExplosiva();
+            default: return null;
+        }
+    }
+
+    private void comprarVida() {
+        int costo = jugador.getCostoProximaCompraDeVida();
+        boolean exito = jugador.comprarVida();
+        if (exito) {
+            System.out.println("Vida comprada. Vida actual: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
+        } else if (jugador.getVida() >= Jugador.VIDA_MAXIMA) {
+            System.out.println("Ya estás en el máximo de vida.");
+        } else {
+            System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
+        }
+    }
+
+    private void verDetalleDefensa() {
+        Defensa d = elegirDefensa();
+        if (d == null) return;
+        System.out.println("\n--- " + d.getNombre() + " ---");
+        System.out.println("Tipo: " + d.getDescripcionTipo());
+        System.out.println("Nivel: " + d.getNivelActual());
+        System.out.println("Daño calculado: " + d.getDanioCalculado());
+        System.out.println("Disparos por turno: " + d.getDisparosPorTurno());
+        System.out.println("Posición en camino: " + d.getPosicionEnCamino() + " | Rango: " + d.getRango());
+        System.out.println("Munición: " + d.getInventario().representarComoTexto());
+    }
+
+    /** Muestra la pila de defensas numerada y deja elegir una (solo para consultar/mejorar/municionar). */
+    private Defensa elegirDefensa() {
+        if (defensas.estaVacia()) {
+            System.out.println("No hay defensas colocadas.");
+            return null;
+        }
+        List<Defensa> lista = new ArrayList<>();
+        System.out.println("Defensas colocadas (1 = tope de la pila = la más reciente):");
+        int i = 1;
+        for (Defensa d : defensas) {
+            System.out.println(i + ". " + d);
+            lista.add(d);
+            i++;
+        }
+        int indice = leerEntero("Elige el número de la defensa: ");
+        if (indice < 1 || indice > lista.size()) {
+            System.out.println("Selección inválida.");
+            return null;
+        }
+        return lista.get(indice - 1);
+    }
+
+    // ------------------------------------------------------------------
+    // LÓGICA DE TURNO (GAME LOOP)
+    // ------------------------------------------------------------------
+
+    private void avanzarTurno() {
+        System.out.println("\n===== Procesando turno =====");
+
+        // 1) Avanzar a todos los enemigos de la cola, de frente a fin.
+        //    Cada enemigo tiene como límite la posición del que va justo
+        //    delante de él: así, aunque tenga más velocidad, nunca lo "adelanta"
+        //    (se respeta la invariante de la Cola FIFO).
+        int limite = Integer.MAX_VALUE;
+        for (Enemigo e : colaActual) {
+            e.avanzar(limite);
+            limite = e.getPosicion();
+        }
+
+        // 2) Los que llegaron al final (siempre desde el frente, por la
+        //    invariante de "no adelantarse" de la Cola FIFO)
+        while (!colaActual.estaVacia() && colaActual.verFrente().getPosicion() >= Enemigo.getTotalPasosCamino()) {
+            Enemigo llego = colaActual.desencolar();
+            System.out.println("¡" + llego.getNombre() + " llegó al final! Daño recibido: " + llego.getDanioAlLlegar());
+            jugador.recibirDanio(llego.getDanioAlLlegar());
+            if (!jugador.estaVivo()) {
+                System.out.println("¡El jugador quedó sin vida!");
+                return;
+            }
+        }
+
+        // 3) Snapshot de orden actual para calcular "quién está detrás" (splash)
+        List<Enemigo> ordenCamino = new ArrayList<>();
+        for (Enemigo e : colaActual) {
+            ordenCamino.add(e);
+        }
+
+        // 4) Cada defensa dispara a su objetivo de mayor prioridad dentro de rango
+        for (Defensa d : defensas) {
+            for (int disparo = 0; disparo < d.getDisparosPorTurno(); disparo++) {
+                Enemigo objetivo = buscarObjetivoPrioritario(d, ordenCamino);
+                if (objetivo == null) {
+                    break; // no hay más enemigos en rango para esta defensa
+                }
+                Municion balaUsada = d.getInventario().siguienteDisparo();
+                boolean murio = balaUsada.aplicarEfecto(objetivo, d.getDanioCalculado());
+                System.out.println(d.getNombre() + " dispara [" + balaUsada.getNombre() + "] a "
+                        + objetivo.getNombre() + (murio ? " (¡ELIMINADO!)" : ""));
+
+                if (balaUsada.esDeArea()) {
+                    aplicarDanioDeArea(d, objetivo, balaUsada, ordenCamino);
+                }
+            }
+        }
+
+        // 5) Remover enemigos muertos y otorgar puntos
+        List<Enemigo> muertos = colaActual.extraerCoincidencias(e -> e.getVidaActual() <= 0);
+        for (Enemigo m : muertos) {
+            int puntosGanados = 10 + (m.getVidaBase() / 5); // más vida base = más puntos
+            jugador.ganarPuntos(puntosGanados);
+            jugador.registrarEliminacion();
+            System.out.println(m.getNombre() + " eliminado. +" + puntosGanados + " puntos.");
+        }
+
+        // 6) Si la oleada terminó, generar la siguiente
+        if (colaActual.estaVacia()) {
+            jugador.avanzarOleada();
+            System.out.println("\n¡Oleada " + (jugador.getOleadaActual() - 1) + " superada! Preparando oleada "
+                    + jugador.getOleadaActual() + "...");
+            colaActual = gestorOleadas.generarOleada(jugador.getOleadaActual());
+        }
+    }
+
+    private Enemigo buscarObjetivoPrioritario(Defensa d, List<Enemigo> ordenCamino) {
+        ColaPrioridad<Enemigo> cp = new ColaPrioridad<>((a, b) -> Integer.compare(a.getPosicion(), b.getPosicion()));
+        for (Enemigo e : ordenCamino) {
+            if (e.getVidaActual() <= 0) continue;
+            int distancia = Math.abs(e.getPosicion() - d.getPosicionEnCamino());
+            if (distancia <= d.getRango()) {
+                cp.insertar(e);
+            }
+        }
+        return cp.estaVacia() ? null : cp.extraerMax();
+    }
+
+    /** Aplica daño de área a los enemigos inmediatamente detrás del objetivo en la cola. */
+    private void aplicarDanioDeArea(Defensa d, Enemigo objetivo, Municion municion, List<Enemigo> ordenCamino) {
+        int indice = ordenCamino.indexOf(objetivo);
+        if (indice < 0) return;
+        int danioArea = (int) Math.round(d.getDanioCalculado() * municion.getPorcentajeDanioArea());
+        int alcanzados = 0;
+        for (int i = indice + 1; i < ordenCamino.size() && alcanzados < municion.getAlcanceArea(); i++) {
+            Enemigo vecino = ordenCamino.get(i);
+            if (vecino.getVidaActual() <= 0) continue;
+            boolean murio = vecino.recibirDanio(danioArea);
+            System.out.println("   -> Onda expansiva golpea a " + vecino.getNombre() + (murio ? " (¡ELIMINADO!)" : ""));
+            alcanzados++;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // VISUALIZACIÓN DE ESTADO (muestra las estructuras en acción)
+    // ------------------------------------------------------------------
+
+    private void mostrarEstado() {
+        System.out.println("\n==================================================");
+        System.out.println("Modo: " + (jugador.isModoHardcore() ? "HARDCORE" : "NORMAL")
+                + " | Oleada: " + jugador.getOleadaActual()
+                + " | Puntos: " + jugador.getPuntos());
+        if (!jugador.isModoHardcore()) {
+            System.out.println("Vida: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
+        } else {
+            System.out.println("Vida: N/A (un solo enemigo en el fin = game over)");
+        }
+        System.out.println("Enemigos eliminados: " + jugador.getEnemigosEliminados());
+        System.out.println("--- Cola de enemigos (FIFO - frente a fin del camino) ---");
+        System.out.println(colaActual.representarComoTexto());
+        System.out.println("--- Pila de defensas (tope = última colocada) ---");
+        System.out.println(defensas.representarComoTexto());
+        System.out.println("==================================================");
+    }
+
+    private void mostrarBienvenida() {
+        System.out.println("=========================================================");
+        System.out.println("   TOWER DEFENSE - Fase 1 (consola) - Estructuras de Datos");
+        System.out.println("=========================================================");
+    }
+
+    private boolean preguntarModoHardcore() {
+        System.out.println("Elige el modo de juego:");
+        System.out.println("1. Normal (tienes barra de vida)");
+        System.out.println("2. Hardcore (un solo enemigo en el fin = game over)");
+        int opcion = leerEntero("Elige: ");
+        return opcion == 2;
+    }
+
+    // ------------------------------------------------------------------
+    // GAME OVER Y RÉCORD
+    // ------------------------------------------------------------------
+
+    private void terminarJuego() {
+        juegoActivo = false;
+        int oleadaAlcanzada = jugador.getOleadaActual();
+        int mejorRecordPrevio = leerRecordGuardado();
+
+        System.out.println("\n===================== GAME OVER =====================");
+        System.out.println("Modo: " + (jugador.isModoHardcore() ? "Hardcore" : "Normal"));
+        System.out.println("Oleada alcanzada: " + oleadaAlcanzada);
+        System.out.println("Enemigos eliminados: " + jugador.getEnemigosEliminados());
+        System.out.println("Puntos totales acumulados: " + jugador.getPuntosTotalesAcumulados());
+
+        if (oleadaAlcanzada > mejorRecordPrevio) {
+            System.out.println("\n¡NUEVO RÉCORD! (anterior: oleada " + mejorRecordPrevio + ")");
+            guardarRecord(oleadaAlcanzada);
+        } else {
+            System.out.println("Récord actual: oleada " + mejorRecordPrevio);
+        }
+        System.out.println("======================================================");
+    }
+
+    private int leerRecordGuardado() {
+        File archivo = new File(ARCHIVO_RECORD);
+        if (!archivo.exists()) {
+            return 0;
+        }
+        try (BufferedReader br = new BufferedReader(new FileReader(archivo))) {
+            String linea = br.readLine();
+            return linea != null ? Integer.parseInt(linea.trim()) : 0;
+        } catch (IOException | NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private void guardarRecord(int oleada) {
+        try (PrintWriter pw = new PrintWriter(new FileWriter(ARCHIVO_RECORD))) {
+            pw.println(oleada);
+        } catch (IOException e) {
+            System.out.println("(No se pudo guardar el récord: " + e.getMessage() + ")");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // UTILIDAD DE LECTURA
+    // ------------------------------------------------------------------
+
+    private int leerEntero(String mensaje) {
+        while (true) {
+            System.out.print(mensaje);
+            String entrada = sc.nextLine();
+            try {
+                return Integer.parseInt(entrada.trim());
+            } catch (NumberFormatException e) {
+                System.out.println("Por favor ingresa un número válido.");
+            }
+        }
+    }
+}
