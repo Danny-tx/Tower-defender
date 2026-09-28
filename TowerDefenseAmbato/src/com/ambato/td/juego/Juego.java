@@ -20,6 +20,12 @@ public class Juego {
 
     private static final String ARCHIVO_RECORD = "record.txt";
 
+    // Hitos de Ambato sobre el camino de 20 pasos: uno cada 5 pasos (0, 5, 10, 15, 20)
+    private static final int PASOS_ENTRE_HITOS = 5;
+    private static final String[] HITOS = {
+            "Ficoa", "Catedral", "Reloj de Ambato", "UTA", "Campo de Guaytambos"
+    };
+
     private final Scanner sc = new Scanner(System.in);
     private final MazoEnemigos mazo = new MazoEnemigos();
 
@@ -32,6 +38,10 @@ public class Juego {
     public void iniciar() {
         mostrarBienvenida();
         boolean hardcore = preguntarModoHardcore();
+        if (hardcore) {
+            System.out.println("Consejo: en Hardcore un solo enemigo que llegue arruina la cosecha."
+                    + " Los helados del Carro frenan a las plagas más rápidas.");
+        }
 
         jugador = new Jugador(hardcore);
         gestorOleadas = new GestorOleadas(mazo, hardcore);
@@ -62,7 +72,7 @@ public class Juego {
         System.out.println("3. Mejorar una defensa");
         System.out.println("4. Comprar/cambiar munición de una defensa");
         if (!jugador.isModoHardcore()) {
-            System.out.println("5. Comprar vida (+15, costo: " + jugador.getCostoProximaCompraDeVida() + " pts)");
+            System.out.println("5. Curar los Guaytambos (+15 de salud, costo: " + jugador.getCostoProximaCompraDeVida() + " pts)");
         }
         System.out.println("6. Avanzar turno");
         System.out.println("7. Ver detalles de una defensa");
@@ -87,36 +97,30 @@ public class Juego {
     }
 
     private void colocarDefensa() {
+        TipoDefensa[] tipos = TipoDefensa.values();
         System.out.println("Elige el tipo de defensa:");
-        System.out.println("1. Chasqui (rápido, daño bajo, rango corto) - 20 pts");
-        System.out.println("2. Artesano de Quisapincha (lento, daño alto, rango largo) - 35 pts");
-        System.out.println("3. Vendedora de Choclos (balanceada) - 25 pts");
-        int tipo = leerEntero("Tipo: ");
-
-        int costo;
-        switch (tipo) {
-            case 1: costo = 20; break;
-            case 2: costo = 35; break;
-            case 3: costo = 25; break;
-            default:
-                System.out.println("Tipo inválido.");
-                return;
+        for (int i = 0; i < tipos.length; i++) {
+            System.out.println((i + 1) + ". " + tipos[i].getNombre() + " (" + tipos[i].getDescripcion()
+                    + ") - " + tipos[i].getCosto() + " pts");
         }
+        int opcion = leerEntero("Tipo: ");
+        if (opcion < 1 || opcion > tipos.length) {
+            System.out.println("Tipo inválido.");
+            return;
+        }
+        TipoDefensa tipo = tipos[opcion - 1];
 
-        if (!jugador.gastarPuntos(costo)) {
-            System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
+        if (!jugador.gastarPuntos(tipo.getCosto())) {
+            System.out.println("No tienes suficientes puntos (necesitas " + tipo.getCosto() + ").");
             return;
         }
 
+        mostrarMapaDelCamino();
         int posicion = leerEntero("¿En qué posición del camino la colocas? (0 a " + Enemigo.getTotalPasosCamino() + "): ");
-        Defensa nueva;
-        switch (tipo) {
-            case 1: nueva = new DefensaChasqui(posicion); break;
-            case 2: nueva = new DefensaArtesano(posicion); break;
-            default: nueva = new DefensaVendedora(posicion); break;
-        }
+        Defensa nueva = new Defensa(tipo, posicion);
         defensas.apilar(nueva);
-        System.out.println(nueva.getNombre() + " colocado(a) en la posición " + posicion + ".");
+        System.out.println(nueva.getNombre() + " colocado(a) en la posición " + posicion
+                + " (" + describirUbicacion(posicion) + ").");
     }
 
     private void moverOQuitarDefensa() {
@@ -132,9 +136,11 @@ public class Juego {
         int opcion = leerEntero("Elige: ");
 
         if (opcion == 1) {
+            mostrarMapaDelCamino();
             int nuevaPos = leerEntero("Nueva posición (0 a " + Enemigo.getTotalPasosCamino() + "): ");
             tope.setPosicionEnCamino(nuevaPos);
-            System.out.println(tope.getNombre() + " se movió a la posición " + nuevaPos + ".");
+            System.out.println(tope.getNombre() + " se movió a la posición " + nuevaPos
+                    + " (" + describirUbicacion(nuevaPos) + ").");
         } else if (opcion == 2) {
             Defensa removida = defensas.desapilar();
             System.out.println(removida.getNombre() + " fue removido(a) del mapa.");
@@ -199,7 +205,7 @@ public class Juego {
 
         System.out.println("Elige municiones para el patrón (puedes elegir varias = combo):");
         System.out.println("1. Normal (Choclo con queso) - gratis");
-        System.out.println("2. Congelante (Granizada de la Chimborazo) - 5 pts c/u");
+        System.out.println("2. Helado, ralentiza (Helado de mora) - 5 pts c/u");
         System.out.println("3. Perforante (Espina de cabuya) - 6 pts c/u");
         System.out.println("4. Explosiva (Pólvora de vísperas) - 8 pts c/u");
         System.out.println("Ingresa los números separados por espacio (ej: 2 2 1 4) y ENTER:");
@@ -237,10 +243,10 @@ public class Juego {
 
     private Municion crearMunicionPorOpcion(String opcion) {
         switch (opcion) {
-            case "1": return new MunicionNormal();
-            case "2": return new MunicionCongelante();
-            case "3": return new MunicionPerforante();
-            case "4": return new MunicionExplosiva();
+            case "1": return new Municion(TipoMunicion.NORMAL);
+            case "2": return new Municion(TipoMunicion.HELADO);
+            case "3": return new Municion(TipoMunicion.PERFORANTE);
+            case "4": return new Municion(TipoMunicion.EXPLOSIVA);
             default: return null;
         }
     }
@@ -249,9 +255,9 @@ public class Juego {
         int costo = jugador.getCostoProximaCompraDeVida();
         boolean exito = jugador.comprarVida();
         if (exito) {
-            System.out.println("Vida comprada. Vida actual: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
+            System.out.println("Guaytambos curados. Salud del cultivo: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
         } else if (jugador.getVida() >= Jugador.VIDA_MAXIMA) {
-            System.out.println("Ya estás en el máximo de vida.");
+            System.out.println("Los Guaytambos ya están en su salud máxima.");
         } else {
             System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
         }
@@ -265,7 +271,8 @@ public class Juego {
         System.out.println("Nivel: " + d.getNivelActual());
         System.out.println("Daño calculado: " + d.getDanioCalculado());
         System.out.println("Disparos por turno: " + d.getDisparosPorTurno());
-        System.out.println("Posición en camino: " + d.getPosicionEnCamino() + " | Rango: " + d.getRango());
+        System.out.println("Posición en camino: " + d.getPosicionEnCamino() + " (" + describirUbicacion(d.getPosicionEnCamino())
+                + ") | Rango: " + d.getRango());
         System.out.println("Munición: " + d.getInventario().representarComoTexto());
     }
 
@@ -312,10 +319,11 @@ public class Juego {
         //    invariante de "no adelantarse" de la Cola FIFO)
         while (!colaActual.estaVacia() && colaActual.verFrente().getPosicion() >= Enemigo.getTotalPasosCamino()) {
             Enemigo llego = colaActual.desencolar();
-            System.out.println("¡" + llego.getNombre() + " llegó al final! Daño recibido: " + llego.getDanioAlLlegar());
+            System.out.println("¡" + llego.getNombre() + " llegó al Campo de Guaytambos! Daño al cultivo: "
+                    + llego.getDanioAlLlegar());
             jugador.recibirDanio(llego.getDanioAlLlegar());
             if (!jugador.estaVivo()) {
-                System.out.println("¡El jugador quedó sin vida!");
+                System.out.println("¡Los Guaytambos se perdieron!");
                 return;
             }
         }
@@ -347,7 +355,7 @@ public class Juego {
         // 5) Remover enemigos muertos y otorgar puntos
         List<Enemigo> muertos = colaActual.extraerCoincidencias(e -> e.getVidaActual() <= 0);
         for (Enemigo m : muertos) {
-            int puntosGanados = 10 + (m.getVidaBase() / 5); // más vida base = más puntos
+            int puntosGanados = gestorOleadas.calcularPuntosPorEliminacion(m, jugador.getOleadaActual());
             jugador.ganarPuntos(puntosGanados);
             jugador.registrarEliminacion();
             System.out.println(m.getNombre() + " eliminado. +" + puntosGanados + " puntos.");
@@ -355,9 +363,11 @@ public class Juego {
 
         // 6) Si la oleada terminó, generar la siguiente
         if (colaActual.estaVacia()) {
+            int bono = gestorOleadas.calcularBonoOleada(jugador.getOleadaActual());
+            jugador.ganarPuntos(bono);
             jugador.avanzarOleada();
-            System.out.println("\n¡Oleada " + (jugador.getOleadaActual() - 1) + " superada! Preparando oleada "
-                    + jugador.getOleadaActual() + "...");
+            System.out.println("\n¡Oleada " + (jugador.getOleadaActual() - 1) + " superada! Bono: +" + bono
+                    + " puntos. Preparando oleada " + jugador.getOleadaActual() + "...");
             colaActual = gestorOleadas.generarOleada(jugador.getOleadaActual());
         }
     }
@@ -399,13 +409,16 @@ public class Juego {
                 + " | Oleada: " + jugador.getOleadaActual()
                 + " | Puntos: " + jugador.getPuntos());
         if (!jugador.isModoHardcore()) {
-            System.out.println("Vida: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
+            System.out.println("Salud de los Guaytambos: " + jugador.getVida() + "/" + Jugador.VIDA_MAXIMA);
         } else {
-            System.out.println("Vida: N/A (un solo enemigo en el fin = game over)");
+            System.out.println("Salud de los Guaytambos: N/A (un solo enemigo en el campo = game over)");
         }
         System.out.println("Enemigos eliminados: " + jugador.getEnemigosEliminados());
         System.out.println("--- Cola de enemigos (FIFO - frente a fin del camino) ---");
         System.out.println(colaActual.representarComoTexto());
+        for (Enemigo e : colaActual) {
+            System.out.println("   " + e.getNombre() + ": " + describirUbicacion(e.getPosicion()));
+        }
         System.out.println("--- Pila de defensas (tope = última colocada) ---");
         System.out.println(defensas.representarComoTexto());
         System.out.println("==================================================");
@@ -413,14 +426,40 @@ public class Juego {
 
     private void mostrarBienvenida() {
         System.out.println("=========================================================");
-        System.out.println("   TOWER DEFENSE - Fase 1 (consola) - Estructuras de Datos");
+        System.out.println("   TOWER DEFENSE GUAYTAMBO - Fase 1 (consola) - Estructuras de Datos");
         System.out.println("=========================================================");
+        System.out.println("Plagas, animales y el clima avanzan desde Ficoa hacia el");
+        System.out.println("Campo de Guaytambos. ¡Defiende la cosecha de Ambato!");
+        mostrarMapaDelCamino();
+    }
+
+    // ------------------------------------------------------------------
+    // HITOS DEL CAMINO (Ficoa -> Campo de Guaytambos)
+    // ------------------------------------------------------------------
+
+    /** Describe una posición del camino según los hitos de Ambato (ej. "entre Catedral y Reloj de Ambato"). */
+    private static String describirUbicacion(int posicion) {
+        int pos = Math.max(0, Math.min(posicion, Enemigo.getTotalPasosCamino()));
+        int tramo = pos / PASOS_ENTRE_HITOS;
+        if (pos % PASOS_ENTRE_HITOS == 0) {
+            return "en " + HITOS[tramo];
+        }
+        return "entre " + HITOS[tramo] + " y " + HITOS[tramo + 1];
+    }
+
+    private void mostrarMapaDelCamino() {
+        StringBuilder sb = new StringBuilder("Camino: ");
+        for (int i = 0; i < HITOS.length; i++) {
+            if (i > 0) sb.append(" ---- ");
+            sb.append(HITOS[i]).append("(").append(i * PASOS_ENTRE_HITOS).append(")");
+        }
+        System.out.println(sb);
     }
 
     private boolean preguntarModoHardcore() {
         System.out.println("Elige el modo de juego:");
-        System.out.println("1. Normal (tienes barra de vida)");
-        System.out.println("2. Hardcore (un solo enemigo en el fin = game over)");
+        System.out.println("1. Normal (los Guaytambos tienen barra de salud)");
+        System.out.println("2. Hardcore (un solo enemigo en el campo = game over)");
         int opcion = leerEntero("Elige: ");
         return opcion == 2;
     }

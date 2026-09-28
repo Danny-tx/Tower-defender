@@ -1,9 +1,11 @@
-# Tower Defense Ambateño — Fase 1 (Consola)
+# Tower Defense Guaytambo — Fase 1 (Consola)
 
 Proyecto de estructuras de datos en Java. Simulación completa de un tower
-defense por consola: enemigos en oleadas (Cola FIFO), defensas colocadas
+defense por consola en el que se defiende el Campo de Guaytambos de Ambato
+de plagas, animales y clima que avanzan desde Ficoa, pasando por la
+Catedral, el Reloj de Ambato y la UTA: enemigos en oleadas (Cola FIFO), defensas colocadas
 en pila (LIFO), progresión de mejoras (Lista Doblemente Enlazada), mazo
-de 30 enemigos (Lista Circular), munición por patrones (Cola Circular) y
+de 20 enemigos (Lista Circular), munición por patrones (Cola Circular) y
 selección de objetivo (Cola de Prioridad).
 
 ## Requisitos
@@ -45,17 +47,17 @@ src/com/ambato/td/
 │   ├── NodoDoble.java
 │   ├── Cola.java               FIFO -> camino de los enemigos
 │   ├── Pila.java                LIFO -> colocación de defensas
-│   ├── ListaCircular.java      Mazo de 30 enemigos
+│   ├── ListaCircular.java      Mazo de 20 enemigos
 │   ├── ListaDoble.java         Progresión de mejoras
 │   ├── ColaCircular.java       Patrones de munición por defensa
 │   └── ColaPrioridad.java      Selección de objetivo (targeting)
 ├── modelo/                      Clases del dominio del juego (POO)
 │   ├── CategoriaEnemigo.java
 │   ├── Enemigo.java
-│   ├── Municion.java (interfaz) + 4 implementaciones
+│   ├── Municion.java + TipoMunicion.java (enum)
 │   ├── InventarioMunicion.java
 │   ├── RamaMejora.java, NivelMejora.java
-│   ├── Defensa.java (abstracta) + 3 subclases
+│   ├── Defensa.java + TipoDefensa.java (enum)
 │   └── Jugador.java
 └── juego/                        Orquestación del game loop
     ├── MazoEnemigos.java
@@ -67,8 +69,18 @@ src/com/ambato/td/
 
 | | Normal | Hardcore |
 |---|---|---|
-| Enemigos por oleada | `3 + 3*(n-1)` | `3 + 4*(n-1)` |
-| Multiplicador de stats | `1 + 0.12*(n-1)` | `1 + 0.15*(n-1)` |
+| Enemigos por oleada | `3 + 3*(n-1)` | `3 + 2*(n-1)` |
+| Multiplicador de vida y daño (exponencial) | `1.13^(n-1)` | `1.20^(n-1)` |
+| Puntos por enemigo | `10 + vidaOriginal/5` (no escala) | igual |
+| Bono por superar la oleada n | `15 + 3*n` | igual |
+
+- La oleada 1 solo trae enemigos DÉBIL; los NORMAL aparecen desde la oleada 2,
+  los FUERTE desde la 3 y los ÉLITE (Helada y Sequía) desde la 5.
+- Como la dificultad crece exponencialmente y los puntos solo linealmente,
+  toda partida termina en algún momento: cada oleada extra de récord cuesta más.
+- Resultado de simular 500 partidas por modo con bots: en Normal los jugadores
+  llegan en promedio a la oleada 21-25; en Hardcore, a la 10-14 (abrir con el
+  Carro de Helados es la mejor estrategia: casi nunca se pierde temprano).
 
 ## Notas para el equipo
 
@@ -78,7 +90,7 @@ src/com/ambato/td/
 - `Cola<T>`, `Pila<T>`, `ListaCircular<T>`, `ListaDoble<T>`, `ColaCircular<T>`
   y `ColaPrioridad<T>` son genéricas y están desacopladas del juego — se
   podrían reutilizar en cualquier otro proyecto.
-- El jugador empieza con 30 puntos (constante `PUNTOS_INICIALES` en
+- El jugador empieza con 40 puntos (alcanza para 1 Vendedora de Choclos o 2 Panaderos de Pinllo) (constante `PUNTOS_INICIALES` en
   `Jugador.java`) para poder comprar su primera defensa.
 - Ajustar el balance del juego (costos, daños, escalado) se hace
   modificando constantes puntuales en `Jugador.java`, `CategoriaEnemigo.java`

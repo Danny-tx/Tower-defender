@@ -18,7 +18,7 @@ public class InventarioMunicion {
     public InventarioMunicion() {
         this.ciclo = new ColaCircular<>();
         // Toda defensa nace con munición normal por defecto
-        this.ciclo.cargarPatron(Arrays.asList(new MunicionNormal()), true);
+        this.ciclo.cargarPatron(Arrays.asList(new Municion(TipoMunicion.NORMAL)), true);
     }
 
     /** Compra/carga un nuevo patrón de munición (uno o varios tipos = "combo"). */

@@ -25,7 +25,7 @@ public class ListaCircular<T> {
 
     public ListaCircular() {
         this.cabeza = null;
-        this.tamanio = 0;
+        this.tamanio = 0    ;
     }
 
     /** Agrega un elemento al final de la lista circular. */

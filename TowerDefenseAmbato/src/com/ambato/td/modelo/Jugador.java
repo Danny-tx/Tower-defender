@@ -7,7 +7,7 @@ public class Jugador {
     public static final int VIDA_MAXIMA = 150;
     // Puntos de arranque: sin esto sería imposible comprar la primera
     // defensa (no hay forma de ganar puntos sin al menos una defensa activa).
-    public static final int PUNTOS_INICIALES = 60;
+    public static final int PUNTOS_INICIALES = 40;
     private static final int VIDA_POR_COMPRA = 15;
     private static final int COSTO_BASE_VIDA = 15;
     private static final int INCREMENTO_COSTO_VIDA = 10;
