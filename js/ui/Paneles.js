@@ -1,0 +1,324 @@
+import { COSTO_ELEGIR_RAMA, COSTO_MEJORAR_NIVEL, describirUbicacion } from '../motor/Juego.js';
+import { Jugador } from '../motor/Jugador.js';
+import { TipoDefensa } from '../motor/TipoDefensa.js';
+import { TipoMunicion } from '../motor/TipoMunicion.js';
+import { claveEnemigo, rutaSprite } from './Sprites.js';
+
+/** @typedef {import('../motor/Juego.js').Juego} Juego */
+/** @typedef {import('../motor/Defensa.js').Defensa} Defensa */
+/** @typedef {import('../motor/Municion.js').Municion} Municion */
+/** @typedef {import('../motor/NivelMejora.js').NivelMejora} NivelMejora */
+/** @typedef {import('../estructuras/Cola.js').Cola<Municion>} ColaMunicion */
+/** @typedef {import('../estructuras/NodoDoble.js').NodoDoble<NivelMejora>} NodoNivel */
+/** @typedef {'normal' | 'colocar' | 'mover'} ModoInteraccion */
+
+/**
+ * @typedef {object} EstadoPaneles
+ * @property {Juego} juego
+ * @property {Defensa | null} seleccion
+ * @property {ModoInteraccion} modo
+ * @property {TipoDefensa | null} tipoAColocar
+ * @property {ColaMunicion} borrador patrón de munición que se está armando
+ */
+
+/** Paneles HTML: HUD, acciones, estructuras en vivo y resumen final. */
+
+
+/** @param {string} texto */
+function esc(texto) {
+  return texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/**
+ * Imagen pixel art.
+ * @param {string} nombre
+ * @param {string} [clase]
+ * @param {string} [alt]
+ */
+function img(nombre, clase = '', alt = '') {
+  return `<img class="px ${clase}" src="${rutaSprite(nombre)}" alt="${esc(alt)}" draggable="false">`;
+}
+
+/** @param {Defensa} d */
+function nombreRama(d) {
+  const rama = d.getNivelActual().getRama();
+  return rama === 'RAPIDA' ? 'rama rápida' : rama === 'DOBLE' ? 'rama doble' : 'base';
+}
+
+/** @param {boolean} condicion */
+function desactivar(condicion) {
+  return condicion ? 'disabled' : '';
+}
+
+// ------------------------------------------------------------------ HUD
+
+/**
+ * @param {Juego} j
+ * @param {number | null} semilla
+ */
+export function htmlHud(j, semilla) {
+  const jug = j.jugador;
+  const vida = jug.isModoHardcore()
+    ? `<b>1 vida</b><small>Hardcore</small>`
+    : `<b>${jug.getVida()}<span>/${Jugador.VIDA_MAXIMA}</span></b>
+       <span class="barra-vida"><i style="width:${(jug.getVida() / Jugador.VIDA_MAXIMA) * 100}%"></i></span>`;
+  /** @param {string} icono @param {string} etiqueta @param {string | number} valor */
+  const dato = (icono, etiqueta, valor) =>
+    `<div class="stat">${img(icono, 'stat-icono')}<div><small>${etiqueta}</small><b>${valor}</b></div></div>`;
+  return `
+    <div class="stat stat-vida">${img('icono-vida', 'stat-icono')}<div><small>Salud</small>${vida}</div></div>
+    ${dato('icono-flor', 'Flores', jug.getPuntos())}
+    ${dato('icono-oleada', 'Oleada', jug.getOleadaActual())}
+    ${dato('icono-eliminados', 'Plagas', jug.getEnemigosEliminados())}
+    ${dato('icono-turno', 'Turno', j.getTurno())}
+    ${semilla !== null ? `<span class="insignia debug">seed ${semilla}</span>` : ''}`;
+}
+
+// ------------------------------------------------------------------ ACCIONES
+
+/**
+ * @param {number} valor
+ * @param {number} maximo
+ * @param {string} etiqueta
+ */
+function barraStat(valor, maximo, etiqueta) {
+  return `<span class="stat-barra"><small>${etiqueta}</small><span class="barra"><i style="width:${Math.min(100, (valor / maximo) * 100)}%"></i></span><b>${valor}</b></span>`;
+}
+
+/** @param {EstadoPaneles} e */
+export function htmlAcciones(e) {
+  const j = e.juego;
+  const puntos = j.jugador.getPuntos();
+
+  let h = `<section class="caja"><h2>Defensas <span class="etiqueta">se apilan en la Pila</span></h2><div class="tienda">`;
+  for (const tipo of TipoDefensa.values()) {
+    const activo = e.modo === 'colocar' && e.tipoAColocar === tipo ? ' activo' : '';
+    const inicial = tipo.getMunicionInicial();
+    h += `<button class="carta-defensa${activo}" data-accion="colocar" data-arg="${tipo.clave}" ${desactivar(puntos < tipo.getCosto())}>
+      <span class="retrato">${img('defensa-' + tipo.clave, '', tipo.getNombre())}</span>
+      <span class="carta-info">
+        <span class="carta-titulo"><b>${esc(tipo.getNombre())}</b><span class="precio">${img('icono-flor')}${tipo.getCosto()}</span></span>
+        <small>${esc(tipo.getDescripcion())}</small>
+        ${barraStat(tipo.getDanioBase(), 8, 'Daño')}
+        ${barraStat(tipo.getRango(), 5, 'Rango')}
+        <small class="municion-inicial">${img('municion-' + inicial.clave)} Dispara: ${esc(inicial.getNombre())}</small>
+      </span></button>`;
+  }
+  h += '</div>';
+  if (e.modo !== 'normal') {
+    const texto = e.modo === 'colocar' ? 'Toca un paso del camino (0–20) para colocarla.' : 'Toca el paso al que quieres mover el tope.';
+    h += `<p class="aviso">${texto}<button class="btn-chico" data-accion="cancelar">Cancelar</button></p>`;
+  }
+  h += '</section>';
+
+  h += '<section class="caja"><h2>Defensa seleccionada</h2>';
+  const d = e.seleccion;
+  if (d === null) {
+    h += '<p class="vacio">Toca una defensa en el mapa o en la Pila para mejorarla o cargarle munición.</p>';
+  } else {
+    const n = d.getNivelActual();
+    h += `<div class="ficha-defensa">
+        <span class="retrato grande">${img('defensa-' + d.getTipo().clave, '', d.getNombre())}</span>
+        <div><b>${esc(d.getNombre())}</b>
+          <span class="insignia">Nivel ${n.getNumeroNivel()} · ${nombreRama(d)}</span>
+          <small>${esc(n.getDescripcion())}</small></div>
+      </div>
+      <div class="cifras">
+        <span><small>Daño</small><b>${d.getDanioCalculado()}</b></span>
+        <span><small>Disparos</small><b>${d.getDisparosPorTurno()}</b></span>
+        <span title="${esc(describirUbicacion(d.getPosicionEnCamino()))}"><small>Paso</small><b>${d.getPosicionEnCamino()}</b></span>
+        <span><small>Rango</small><b>${d.getRango()}</b></span>
+      </div><div class="fila">`;
+    if (d.puedeElegirRama()) {
+      const sinPuntos = desactivar(puntos < COSTO_ELEGIR_RAMA);
+      h += `<button class="btn-principal" data-accion="rama" data-arg="RAPIDA" ${sinPuntos}>Rama rápida<small>${COSTO_ELEGIR_RAMA} flores · +disparos</small></button>
+        <button class="btn-principal" data-accion="rama" data-arg="DOBLE" ${sinPuntos}>Rama doble<small>${COSTO_ELEGIR_RAMA} flores · +daño</small></button>`;
+    } else {
+      const maximo = d.getNodoActual().siguiente === null;
+      h += `<button class="btn-principal" data-accion="mejorar" ${desactivar(maximo || puntos < COSTO_MEJORAR_NIVEL)}>${
+        maximo ? 'Nivel máximo' : `Mejorar<small>${COSTO_MEJORAR_NIVEL} flores</small>`
+      }</button>`;
+    }
+    h += `<button data-accion="desmejorar" ${desactivar(d.getNodoActual().anterior === null)}>Desmejorar<small>sin reembolso</small></button></div>`;
+
+    h += '<h3>Comprar munición <span class="etiqueta">arma el patrón</span></h3><div class="municiones">';
+    for (const t of TipoMunicion.values()) {
+      h += `<button class="btn-municion" data-accion="municion-agregar" data-arg="${t.clave}" title="Agregar ${esc(t.getNombre())}">
+        ${img('municion-' + t.clave, 'icono-municion')}<span>${esc(t.getNombre())}<small>${t.getCosto() === 0 ? 'gratis' : t.getCosto() + ' c/u'}</small></span></button>`;
+    }
+    let costo = 0;
+    let chips = '';
+    for (const m of e.borrador) {
+      costo += m.getCosto();
+      chips += `<span class="chip" title="${esc(m.getNombre())}">${img('municion-' + m.getTipo().clave)}</span>`;
+    }
+    const noSePuede = desactivar(e.borrador.estaVacia() || puntos < costo);
+    h += `</div><div class="borrador">${chips || '<span class="vacio">Toca las municiones para armar un patrón</span>'}</div>
+      <div class="fila compra">
+        <span class="precio">${img('icono-flor')}${costo}</span>
+        <button class="btn-principal" data-accion="municion-comprar" data-arg="reemplazar" ${noSePuede}>Reemplazar</button>
+        <button data-accion="municion-comprar" data-arg="extender" ${noSePuede}>Extender</button>
+        <button class="btn-chico" data-accion="municion-limpiar" ${desactivar(e.borrador.estaVacia())}>Limpiar</button>
+      </div>`;
+  }
+  h += '</section>';
+
+  if (!j.jugador.isModoHardcore()) {
+    const costo = j.jugador.getCostoProximaCompraDeVida();
+    const lleno = j.jugador.getVida() >= Jugador.VIDA_MAXIMA;
+    h += `<section class="caja"><h2>Salud de los Guaytambos</h2><button class="btn-vida" data-accion="vida" ${desactivar(lleno || puntos < costo)}>
+      ${img('icono-vida')}<span>Curar los Guaytambos (+15)<small>${lleno ? 'salud al máximo' : costo + ' flores (sube 10 cada compra)'}</small></span></button></section>`;
+  }
+  return h;
+}
+
+// ------------------------------------------------------------------ ESTRUCTURAS EN VIVO
+
+/** @param {EstadoPaneles} e */
+export function htmlEstructuras(e) {
+  const j = e.juego;
+  const cola = j.getColaEnemigos();
+
+  // Cola FIFO de enemigos
+  let h = `<section class="caja ancho"><h2>Cola de enemigos <span class="etiqueta">FIFO · el primero en entrar es el primero en salir</span><span class="contador">${cola.getTamanio()}</span></h2>
+    <div class="cinta"><span class="marca">FRENTE</span>`;
+  for (const en of cola) {
+    const frac = Math.max(0, en.getVidaActual() / en.getVidaBase());
+    h += `<span class="nodo-enemigo cat-${en.getCategoria().nombre.toLowerCase()}${en.estaRalentizado() ? ' lento' : ''}" title="${esc(en.toString())}">
+        ${img(claveEnemigo(en.getNombre()), 'mini')}
+        <span class="nodo-texto"><b>${esc(en.getNombre())}</b>
+        <span class="hp"><i style="width:${frac * 100}%"></i></span><small>paso ${en.getPosicion()} · ${esc(describirUbicacion(en.getPosicion()))}</small></span>
+      </span><span class="enlace">→</span>`;
+  }
+  h += '<span class="marca">FIN</span></div></section>';
+
+  // Pila LIFO de defensas
+  h += `<section class="caja"><h2>Pila de defensas <span class="etiqueta">LIFO</span><span class="contador">${j.defensas.getTamanio()}</span></h2>
+    <div class="fila">
+      <button data-accion="mover-tope" ${desactivar(j.defensas.estaVacia())}>Mover tope</button>
+      <button data-accion="quitar-tope" ${desactivar(j.defensas.estaVacia())}>Desapilar</button>
+    </div><div class="pila">`;
+  let i = 0;
+  for (const d of j.defensas) {
+    h += `<button class="bloque${d === e.seleccion ? ' sel' : ''}" data-accion="seleccionar" data-arg="${i}">
+      ${i === 0 ? '<span class="marca">TOPE</span>' : ''}${img('defensa-' + d.getTipo().clave, 'mini')}
+      <span><b>${esc(d.getNombre())}</b><small>Nv ${d.getNivelActual().getNumeroNivel()} · paso ${d.getPosicionEnCamino()}</small></span></button>`;
+    i++;
+  }
+  h += `${j.defensas.estaVacia() ? '<p class="vacio">[ vacía ]</p>' : ''}<div class="base">base</div></div></section>`;
+
+  // Cola circular de munición + ListaDoble de mejoras de la defensa seleccionada
+  const d = e.seleccion;
+  h += `<section class="caja"><h2>Patrón de munición <span class="etiqueta">Cola circular</span></h2>
+    ${d === null ? '<p class="vacio">Selecciona una defensa para ver su patrón.</p>' : htmlPatron(d)}</section>`;
+  h += `<section class="caja ancho"><h2>Árbol de mejoras <span class="etiqueta">Lista doble · ⇄ = anterior / siguiente</span></h2>
+    ${d === null ? '<p class="vacio">Selecciona una defensa para ver su árbol.</p>' : htmlArbol(d)}</section>`;
+  return h;
+}
+
+/**
+ * Anillo SVG con el patrón circular; la aguja apunta al próximo disparo.
+ * @param {Defensa} d
+ */
+function htmlPatron(d) {
+  const inv = d.getInventario();
+  const n = inv.getTamanioPatron();
+  const R = n <= 1 ? 0 : Math.max(44, n * 9);
+  const r = n <= 1 ? 16 : Math.min(16, ((Math.PI * R) / n) * 0.72);
+  const tam = 2 * (R + r + 16);
+  const c = tam / 2;
+  let fondo = '';
+  let nodos = '';
+  let lista = '';
+  let i = 0;
+  for (const { dato, esProximo } of inv.recorrer()) {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n);
+    const x = n === 1 ? c : c + R * Math.cos(ang);
+    const y = n === 1 ? c : c + R * Math.sin(ang);
+    if (esProximo && n > 1) fondo += `<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" class="aguja"/>`;
+    if (n > 1) {
+      // flecha de sentido (horario) entre este nodo y el siguiente
+      const medio = ang + Math.PI / n;
+      const giro = (medio * 180) / Math.PI + 90;
+      fondo += `<path d="M -4 -3 L 3 0 L -4 3 Z" transform="translate(${c + R * Math.cos(medio)} ${c + R * Math.sin(medio)}) rotate(${giro})" class="punta"/>`;
+    }
+    const lado = r * 1.2;
+    nodos += `<g class="${esProximo ? 'proximo' : ''}"><circle cx="${x}" cy="${y}" r="${r}"/>
+      <image href="${rutaSprite('municion-' + dato.getTipo().clave)}" x="${x - lado / 2}" y="${y - lado / 2}" width="${lado}" height="${lado}"/></g>`;
+    lista += `<li${esProximo ? ' class="proximo"' : ''}>${esc(dato.getNombre())}${esProximo ? ' ◀ próximo disparo' : ''}</li>`;
+    i++;
+  }
+  // con un solo nodo, el siguiente es él mismo: se dibuja un lazo
+  const anillo = n > 1 ? `<circle cx="${c}" cy="${c}" r="${R}" class="anillo"/>` : `<circle cx="${c}" cy="${c - r - 5}" r="${r * 0.6}" class="anillo"/>`;
+  return `<div class="patron-caja"><svg class="patron" viewBox="0 0 ${tam} ${tam}" width="${Math.min(tam, 240)}" role="img" aria-label="Patrón circular de munición">
+      ${anillo}${fondo}${nodos}${n > 1 ? `<circle cx="${c}" cy="${c}" r="4" class="eje"/>` : ''}</svg>
+    <ol class="lista-patron">${lista}</ol></div>`;
+}
+
+/**
+ * @param {NodoNivel} nodo
+ * @param {Defensa} d
+ */
+function cajaNivel(nodo, d) {
+  const n = nodo.dato;
+  return `<div class="nivel${nodo === d.getNodoActual() ? ' actual' : ''}"><b>Nv ${n.getNumeroNivel()}</b>
+    <small>x${n.getMultiplicadorDanio()} daño · ${n.getDisparosPorTurno()} disp</small></div>`;
+}
+
+/**
+ * Recorre la lista doble de nodo en nodo con el puntero "siguiente".
+ * @param {NodoNivel | null} inicio
+ * @param {Defensa} d
+ */
+function cadenaNiveles(inicio, d) {
+  let h = '';
+  let nodo = inicio;
+  while (nodo !== null) {
+    if (nodo !== inicio) h += '<span class="enlace">⇄</span>';
+    h += cajaNivel(nodo, d);
+    nodo = nodo.siguiente;
+  }
+  return h;
+}
+
+/** @param {Defensa} d */
+function htmlArbol(d) {
+  const activa = d.getRamaActiva();
+  /** @param {import('../motor/NivelMejora.js').RamaMejora} rama */
+  const clase = (rama) => (activa === rama ? ' activa' : activa !== 'BASE' ? ' descartada' : '');
+  return `<div class="arbol">
+    <div class="rama-fila"><span class="etq">BASE</span>${cadenaNiveles(d.getProgresion().getCabeza(), d)}</div>
+    <div class="bifurca">
+      <div class="rama-fila${clase('RAPIDA')}"><span class="enlace">⇄</span><span class="etq">RÁPIDA</span>${cadenaNiveles(d.getInicioRamaRapida(), d)}</div>
+      <div class="rama-fila${clase('DOBLE')}"><span class="enlace">⇄</span><span class="etq">DOBLE</span>${cadenaNiveles(d.getInicioRamaDoble(), d)}</div>
+    </div></div>`;
+}
+
+// ------------------------------------------------------------------ BITÁCORA Y FIN
+
+/** @param {Juego} j */
+export function htmlBitacora(j) {
+  let h = '';
+  for (const linea of j.getRegistro()) h += `<div>${esc(linea)}</div>`;
+  return h || '<div class="vacio">Aquí aparece lo que pasó en el último turno.</div>';
+}
+
+/**
+ * @param {Juego} j
+ * @param {number} recordPrevio
+ * @param {boolean} esNuevo
+ */
+export function htmlResumen(j, recordPrevio, esNuevo) {
+  const jug = j.jugador;
+  return `${img('guaytambo', 'arbol-marchito', 'Guaytambo marchito')}
+    <h1>¡Se perdieron los Guaytambos!</h1>
+    <p>Las plagas llegaron al campo antes de la Fiesta de las Flores y las Frutas.</p>
+    <div class="resumen">
+      <div class="stat">${img('icono-oleada', 'stat-icono')}<div><small>Oleada alcanzada</small><b>${jug.getOleadaActual()}</b></div></div>
+      <div class="stat">${img('icono-eliminados', 'stat-icono')}<div><small>Plagas eliminadas</small><b>${jug.getEnemigosEliminados()}</b></div></div>
+      <div class="stat">${img('icono-flor', 'stat-icono')}<div><small>Flores totales</small><b>${jug.getPuntosTotalesAcumulados()}</b></div></div>
+      <div class="stat">${img(jug.isModoHardcore() ? 'icono-eliminados' : 'icono-vida', 'stat-icono')}<div><small>Modo</small><b>${jug.isModoHardcore() ? 'Hardcore' : 'Normal'}</b></div></div>
+    </div>
+    <p class="record${esNuevo ? ' nuevo' : ''}">${esNuevo ? `¡NUEVO RÉCORD! (antes: oleada ${recordPrevio})` : `Récord: oleada ${recordPrevio}`}</p>
+    <button class="btn-principal grande" data-accion="menu">Volver al menú</button>`;
+}

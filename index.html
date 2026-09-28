@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guardianes del Guaytambo · Tower Defense Ambato</title>
+    <meta name="description" content="Tower Defense ambateño: defiende los guaytambos antes de la Fiesta de las Flores y las Frutas." />
+    <link rel="icon" type="image/png" href="assets/sprites/icono-flor.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/estilos.css" />
+  </head>
+  <body>
+    <!-- MENÚ -->
+    <section id="pantalla-menu" class="pantalla">
+      <div class="tarjeta menu">
+        <div class="heroe" aria-hidden="true">
+          <div class="desfile">
+            <img class="px" src="assets/sprites/mirlo-comefruta.png" alt="" />
+            <img class="px" src="assets/sprites/hormiga-arriera.png" alt="" />
+            <img class="px" src="assets/sprites/vaca-suelta.png" alt="" />
+            <img class="px" src="assets/sprites/monilia-pudricion-del-fruto.png" alt="" />
+            <img class="px" src="assets/sprites/sequia.png" alt="" />
+            <img class="px" src="assets/sprites/helada.png" alt="" />
+          </div>
+          <div class="escena">
+            <img class="px defensor" src="assets/sprites/defensa-panadero.png" alt="" />
+            <img class="px defensor" src="assets/sprites/defensa-helados.png" alt="" />
+            <img class="px arbol-heroe" src="assets/sprites/guaytambo.png" alt="" />
+            <img class="px defensor" src="assets/sprites/defensa-vendedora.png" alt="" />
+          </div>
+        </div>
+        <h1>Guardianes del Guaytambo</h1>
+        <p class="sub">Tower Defense ambateño · Estructuras de Datos</p>
+        <p class="historia">
+          Plagas, animales y el clima avanzan desde Ficoa, pasan por la Catedral, el Reloj y la UTA rumbo al
+          Campo de Guaytambos. ¡Defiende los duraznos antes de la Fiesta de las Flores y las Frutas!
+        </p>
+        <div class="botones-modo">
+          <button class="modo" data-modo="normal">
+            <img class="px" src="assets/sprites/icono-vida.png" alt="" />
+            <b>Normal</b>
+            <small>Los Guaytambos tienen 100 de salud (tope 150). Puedes curarlos con flores.</small>
+          </button>
+          <button class="modo hardcore" data-modo="hardcore">
+            <img class="px" src="assets/sprites/icono-eliminados.png" alt="" />
+            <b>Hardcore</b>
+            <small>Un solo enemigo en el campo arruina la cosecha. Los helados del Carro frenan a los más rápidos.</small>
+          </button>
+        </div>
+        <p class="record">
+          <img class="px" src="assets/sprites/icono-oleada.png" alt="" /> Récord: oleada <span id="menu-record">0</span>
+        </p>
+        <p id="menu-debug" class="debug" hidden></p>
+      </div>
+    </section>
+
+    <!-- PARTIDA -->
+    <section id="pantalla-juego" class="pantalla" hidden>
+      <header class="barra-superior">
+        <div class="marca-juego">
+          <img class="px" src="assets/sprites/guaytambo.png" alt="" />
+          <span>Guardianes<br />del Guaytambo</span>
+        </div>
+        <div id="hud" class="hud"></div>
+        <div class="controles">
+          <button id="btn-pausa" title="Jugar / pausar"></button>
+          <button id="btn-velocidad" title="Velocidad"></button>
+          <button id="btn-salir" class="btn-chico" title="Volver al menú">Salir</button>
+        </div>
+      </header>
+
+      <main class="tablero">
+        <div class="zona-mapa">
+          <div class="marco-lienzo"><canvas id="lienzo" aria-label="Mapa del camino de Ficoa al Campo de Guaytambos"></canvas></div>
+          <p id="mensaje" class="mensaje" role="status"></p>
+          <details class="bitacora">
+            <summary>Bitácora del turno</summary>
+            <div id="bitacora-texto"></div>
+          </details>
+        </div>
+
+        <aside id="panel-acciones" class="lateral"></aside>
+
+        <section class="zona-estructuras">
+          <h2 class="titulo-seccion">Estructuras en vivo</h2>
+          <div id="panel-estructuras" class="estructuras"></div>
+        </section>
+      </main>
+    </section>
+
+    <!-- GAME OVER -->
+    <section id="pantalla-fin" class="pantalla" hidden>
+      <div id="resumen-fin" class="tarjeta menu fin"></div>
+    </section>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
