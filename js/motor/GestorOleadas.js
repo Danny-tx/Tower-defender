@@ -12,7 +12,11 @@ import { CategoriaEnemigo } from './CategoriaEnemigo.js';
  * curva exponencial lo alcanza. Así cada oleada extra de récord cuesta más.
  *
  * Normal:   enemigos(n) = 3 + 3*(n-1)   | multiplicador(n) = 1.13^(n-1)
- * Hardcore: enemigos(n) = 3 + 2*(n-1)   | multiplicador(n) = 1.20^(n-1)
+ * Hardcore: enemigos(n) = 3 + 2*(n-1)   | multiplicador(n) = 1.18^(n-1)
+ *
+ * Economía: eliminar un enemigo da 2 + vidaOriginal/8 puntos y no hay bono
+ * por superar una oleada: el dinero es escaso, alcanza para más o menos una
+ * compra por oleada.
  *
  * Introducción gradual: la oleada 1 solo trae enemigos DEBIL, los NORMAL
  * aparecen desde la oleada 2, los FUERTE desde la 3 y los ELITE (jefes,
@@ -20,12 +24,12 @@ import { CategoriaEnemigo } from './CategoriaEnemigo.js';
  */
 export class GestorOleadas {
   static CRECIMIENTO_NORMAL = 1.13; // +13% por oleada
-  static CRECIMIENTO_HARDCORE = 1.2; // +20% por oleada
+  static CRECIMIENTO_HARDCORE = 1.18; // +18% por oleada
   static OLEADA_INICIO_NORMALES = 2;
   static OLEADA_INICIO_FUERTES = 3;
   static OLEADA_INICIO_ELITES = 5;
-  static BONO_BASE_OLEADA = 15;
-  static BONO_POR_NUMERO_OLEADA = 3;
+  static PUNTOS_BASE_ELIMINACION = 2;
+  static DIVISOR_VIDA_PUNTOS = 8;
 
   #mazo;
   #modoHardcore;
@@ -74,15 +78,7 @@ export class GestorOleadas {
    */
   calcularPuntosPorEliminacion(enemigo, numeroOleada) {
     const vidaOriginal = Math.round(enemigo.getVidaBase() / this.calcularMultiplicadorStats(numeroOleada));
-    return 10 + Math.trunc(vidaOriginal / 5);
-  }
-
-  /**
-   * Bono de puntos por superar la oleada indicada.
-   * @param {number} numeroOleada
-   */
-  calcularBonoOleada(numeroOleada) {
-    return GestorOleadas.BONO_BASE_OLEADA + GestorOleadas.BONO_POR_NUMERO_OLEADA * numeroOleada;
+    return GestorOleadas.PUNTOS_BASE_ELIMINACION + Math.trunc(vidaOriginal / GestorOleadas.DIVISOR_VIDA_PUNTOS);
   }
 
   /**

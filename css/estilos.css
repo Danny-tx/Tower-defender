@@ -373,6 +373,11 @@ h1 {
   line-height: 1;
 }
 
+.stat b.sin-margen {
+  font-size: 18px;
+  color: var(--rojo);
+}
+
 .stat b span {
   font-size: 18px;
   color: var(--suave);

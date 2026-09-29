@@ -49,13 +49,13 @@ export class Defensa {
 
     // ----- Construcción de la progresión de mejoras (ListaDoble) -----
     const n1 = this.#progresion.agregarFinal(new NivelMejora(1, 'BASE', 1.0, 1, 'Nivel inicial'));
-    const n2 = this.#progresion.agregarFinal(new NivelMejora(2, 'BASE', 1.3, 1, 'Mejora base (+30% daño) - elige rama'));
+    const n2 = this.#progresion.agregarFinal(new NivelMejora(2, 'BASE', 1.6, 1, 'Mejora base (+60% daño) - elige rama'));
     this.#inicioRamaRapida = Defensa.#crearRama(n2,
-      new NivelMejora(3, 'RAPIDA', 1.1, 2, 'Rama rápida: 2 disparos/turno'),
-      new NivelMejora(4, 'RAPIDA', 1.2, 3, 'Rama rápida: 3 disparos/turno'));
+      new NivelMejora(3, 'RAPIDA', 1.5, 2, 'Rama rápida: 2 disparos/turno'),
+      new NivelMejora(4, 'RAPIDA', 1.8, 3, 'Rama rápida: 3 disparos/turno'));
     this.#inicioRamaDoble = Defensa.#crearRama(n2,
-      new NivelMejora(3, 'DOBLE', 1.8, 1, 'Rama doble: proyectil doble'),
-      new NivelMejora(4, 'DOBLE', 2.4, 1, 'Rama doble: proyectil doble reforzado'));
+      new NivelMejora(3, 'DOBLE', 2.5, 1, 'Rama doble: proyectil doble'),
+      new NivelMejora(4, 'DOBLE', 3.5, 1, 'Rama doble: proyectil doble reforzado'));
     this.#actual = n1; // toda defensa empieza en nivel 1
   }
 

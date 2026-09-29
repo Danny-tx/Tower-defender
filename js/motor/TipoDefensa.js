@@ -9,11 +9,11 @@ import { TipoMunicion } from './TipoMunicion.js';
  */
 export class TipoDefensa {
   // (clave, nombre, danioBase, rango, costo, municionInicial, descripcion)
-  static VENDEDORA_CHOCLO = new TipoDefensa('vendedora', 'Vendedora de Choclos', 7, 4, 25, TipoMunicion.NORMAL,
+  static VENDEDORA_CHOCLO = new TipoDefensa('vendedora', 'Vendedora de Choclos', 49, 4, 60, TipoMunicion.NORMAL,
     'Balanceada: daño y rango medios');
-  static PANADERO_PINLLO = new TipoDefensa('panadero', 'Panadero de Pinllo', 4, 3, 20, TipoMunicion.NORMAL,
+  static PANADERO_PINLLO = new TipoDefensa('panadero', 'Panadero de Pinllo', 28, 3, 45, TipoMunicion.NORMAL,
     'Rápido: lanza migajas de pan, daño bajo, rango corto');
-  static CARRO_HELADOS = new TipoDefensa('helados', 'Carro de Helados del Parque Montalvo', 8, 5, 35, TipoMunicion.HELADO,
+  static CARRO_HELADOS = new TipoDefensa('helados', 'Carro de Helados del Parque Montalvo', 56, 5, 80, TipoMunicion.HELADO,
     'Lanza helados que ralentizan al enemigo, rango largo');
 
   /**

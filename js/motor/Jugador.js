@@ -3,7 +3,10 @@ export class Jugador {
   static VIDA_INICIAL = 100;
   static VIDA_MAXIMA = 150;
   // sin puntos iniciales no se podría comprar la primera defensa
-  static PUNTOS_INICIALES = 40;
+  static PUNTOS_INICIALES = 110;
+  // En Hardcore un solo enemigo que llegue termina la partida: se arranca con
+  // más puntos para poder armar una defensa decente desde la oleada 1.
+  static PUNTOS_INICIALES_HARDCORE = 170;
   static VIDA_POR_COMPRA = 15;
   static COSTO_BASE_VIDA = 15;
   static INCREMENTO_COSTO_VIDA = 10;
@@ -19,12 +22,24 @@ export class Jugador {
   /** @param {boolean} modoHardcore */
   constructor(modoHardcore) {
     this.#modoHardcore = modoHardcore;
+    const iniciales = modoHardcore ? Jugador.PUNTOS_INICIALES_HARDCORE : Jugador.PUNTOS_INICIALES;
+    this.#puntos = iniciales;
+    this.#puntosTotalesAcumulados = iniciales;
   }
 
   /** @param {number} cantidad */
   ganarPuntos(cantidad) {
     this.#puntos += cantidad;
     this.#puntosTotalesAcumulados += cantidad;
+  }
+
+  /**
+   * Devuelve puntos gastados (desapilar una defensa o una mejora fallida).
+   * No cuenta para el total acumulado: no son puntos ganados.
+   * @param {number} cantidad
+   */
+  reembolsarPuntos(cantidad) {
+    this.#puntos += cantidad;
   }
 
   /**

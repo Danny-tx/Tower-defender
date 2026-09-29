@@ -1,10 +1,17 @@
-/** Récord (oleada más alta) en localStorage; reemplaza a record.txt de la Fase 1. */
-const CLAVE = 'td-ambato-record';
+/** Récord (oleada más alta) por modo en localStorage; reemplaza a record_normal.txt / record_hardcore.txt de la Fase 1. */
 
-/** @returns {number} */
-export function leerRecord() {
+/** @param {boolean} hardcore */
+function clave(hardcore) {
+  return hardcore ? 'td-ambato-record-hardcore' : 'td-ambato-record-normal';
+}
+
+/**
+ * @param {boolean} hardcore
+ * @returns {number}
+ */
+export function leerRecord(hardcore) {
   try {
-    const valor = localStorage.getItem(CLAVE);
+    const valor = localStorage.getItem(clave(hardcore));
     const n = valor === null ? 0 : parseInt(valor, 10);
     return Number.isFinite(n) ? n : 0;
   } catch {
@@ -12,10 +19,13 @@ export function leerRecord() {
   }
 }
 
-/** @param {number} oleada */
-export function guardarRecord(oleada) {
+/**
+ * @param {boolean} hardcore
+ * @param {number} oleada
+ */
+export function guardarRecord(hardcore, oleada) {
   try {
-    localStorage.setItem(CLAVE, String(oleada));
+    localStorage.setItem(clave(hardcore), String(oleada));
   } catch {
     // almacenamiento bloqueado: el récord no se guarda
   }

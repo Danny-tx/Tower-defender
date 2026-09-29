@@ -17,8 +17,23 @@ import { MazoEnemigos } from './MazoEnemigos.js';
 /** @typedef {{ enemigo: Enemigo, puntos: number }} EventoBaja */
 /** @typedef {{ enemigo: Enemigo, danio: number }} EventoLlegada */
 
-export const COSTO_MEJORAR_NIVEL = 15;
-export const COSTO_ELEGIR_RAMA = 20;
+// Mejorar cuesta un porcentaje del costo base de la defensa: mejorar una
+// defensa cara (Carro de Helados) cuesta más que mejorar una barata (Panadero).
+export const PORCENTAJE_MEJORA_NIVEL_2 = 0.35;
+export const PORCENTAJE_ELEGIR_RAMA = 0.55;
+export const PORCENTAJE_MEJORA_NIVEL_4 = 0.75;
+// Cada defensa nueva cuesta un 10% más por cada defensa que ya está en la pila:
+// premia mejorar pocas defensas en lugar de llenar el camino.
+export const INCREMENTO_COSTO_POR_DEFENSA = 0.1;
+
+/**
+ * @param {TipoDefensa} tipo
+ * @param {number} defensasEnPila
+ * @returns {number}
+ */
+function costoConDefensasEnPila(tipo, defensasEnPila) {
+  return Math.round(tipo.getCosto() * (1 + INCREMENTO_COSTO_POR_DEFENSA * defensasEnPila));
+}
 
 // Hitos de Ambato sobre el camino de 20 pasos: uno cada 5 pasos (0, 5, 10, 15, 20)
 export const PASOS_ENTRE_HITOS = 5;
@@ -57,7 +72,7 @@ export class Juego {
   #bajas = new Cola();
   /** @type {Cola<EventoLlegada>} */
   #llegadas = new Cola();
-  #bonoOleada = 0; // > 0 si en el último turno se superó una oleada
+  #oleadaSuperada = false; // true si en el último turno se superó una oleada
 
   /** @param {boolean} hardcore */
   constructor(hardcore) {
@@ -76,12 +91,44 @@ export class Juego {
    * @returns {Resultado}
    */
   colocarDefensa(tipo, posicion) {
-    if (!this.jugador.gastarPuntos(tipo.getCosto())) {
-      return fallo(`No tienes suficientes puntos (necesitas ${tipo.getCosto()}).`);
+    const costo = this.costoColocar(tipo);
+    if (!this.jugador.gastarPuntos(costo)) {
+      return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
     }
     const nueva = new Defensa(tipo, posicion);
     this.defensas.apilar(nueva);
     return exito(`${nueva.getNombre()} colocado(a) en la posición ${posicion} (${describirUbicacion(posicion)}).`);
+  }
+
+  /**
+   * Costo de colocar una defensa de ese tipo ahora: el costo base sube un 10%
+   * por cada defensa que ya está en la pila.
+   * @param {TipoDefensa} tipo
+   * @returns {number}
+   */
+  costoColocar(tipo) {
+    return costoConDefensasEnPila(tipo, this.defensas.getTamanio());
+  }
+
+  /**
+   * Costo del siguiente paso de mejora de esa defensa, según su nivel actual.
+   * @param {Defensa} d
+   * @returns {number}
+   */
+  costoMejora(d) {
+    const nivel = d.getNivelActual().getNumeroNivel();
+    const porcentaje = nivel === 1 ? PORCENTAJE_MEJORA_NIVEL_2 : nivel === 2 ? PORCENTAJE_ELEGIR_RAMA : PORCENTAJE_MEJORA_NIVEL_4;
+    return Math.round(d.getTipo().getCosto() * porcentaje);
+  }
+
+  /**
+   * Reembolso por quitar el tope: como solo se quita el tope, cuando se colocó
+   * había (tamaño - 1) defensas en la pila, así que es exactamente lo que se pagó.
+   * @returns {number}
+   */
+  reembolsoTope() {
+    if (this.defensas.estaVacia()) return 0;
+    return costoConDefensasEnPila(this.defensas.verTope().getTipo(), this.defensas.getTamanio() - 1);
   }
 
   /**
@@ -102,8 +149,10 @@ export class Juego {
    */
   quitarTope() {
     if (this.defensas.estaVacia()) return fallo('No hay defensas colocadas.');
+    const reembolso = this.reembolsoTope();
     const removida = this.defensas.desapilar();
-    return exito(`${removida.getNombre()} fue removido(a) del mapa.`);
+    this.jugador.reembolsarPuntos(reembolso);
+    return exito(`${removida.getNombre()} fue removido(a) del mapa. Reembolso: +${reembolso} puntos.`);
   }
 
   /**
@@ -113,14 +162,15 @@ export class Juego {
    */
   elegirRama(d, rama) {
     if (!d.puedeElegirRama()) return fallo('Esta defensa no está lista para elegir rama.');
-    if (!this.jugador.gastarPuntos(COSTO_ELEGIR_RAMA)) {
-      return fallo(`No tienes suficientes puntos (necesitas ${COSTO_ELEGIR_RAMA}).`);
+    const costo = this.costoMejora(d);
+    if (!this.jugador.gastarPuntos(costo)) {
+      return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
     }
     try {
       d.elegirRama(rama);
       return exito(`¡${d.getNombre()} eligió su rama de especialización!`);
     } catch (e) {
-      this.jugador.ganarPuntos(COSTO_ELEGIR_RAMA); // reembolso si algo salió mal
+      this.jugador.reembolsarPuntos(costo); // reembolso si algo salió mal
       return fallo('Error: ' + /** @type {Error} */ (e).message);
     }
   }
@@ -131,14 +181,15 @@ export class Juego {
    */
   mejorar(d) {
     if (d.puedeElegirRama()) return fallo(`${d.getNombre()} debe elegir rama primero.`);
-    if (!this.jugador.gastarPuntos(COSTO_MEJORAR_NIVEL)) {
-      return fallo(`No tienes suficientes puntos (necesitas ${COSTO_MEJORAR_NIVEL}).`);
+    const costo = this.costoMejora(d);
+    if (!this.jugador.gastarPuntos(costo)) {
+      return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
     }
     try {
       d.mejorar();
       return exito(`${d.getNombre()} ahora está en: ${d.getNivelActual()}`);
     } catch (e) {
-      this.jugador.ganarPuntos(COSTO_MEJORAR_NIVEL); // reembolso si no se pudo mejorar
+      this.jugador.reembolsarPuntos(costo); // reembolso si no se pudo mejorar
       return fallo('Error: ' + /** @type {Error} */ (e).message);
     }
   }
@@ -197,7 +248,7 @@ export class Juego {
     this.#disparos = new Cola();
     this.#bajas = new Cola();
     this.#llegadas = new Cola();
-    this.#bonoOleada = 0;
+    this.#oleadaSuperada = false;
 
     // 1) Avanzar de frente a fin; cada uno se limita a la posición del de adelante
     //    para no "adelantarlo" (invariante de la Cola FIFO)
@@ -244,14 +295,12 @@ export class Juego {
       this.#registro.encolar(`${m.getNombre()} eliminado. +${puntosGanados} puntos.`);
     }
 
-    // 5) Si la oleada terminó, bono y siguiente oleada
+    // 5) Si la oleada terminó, generar la siguiente
     if (this.#colaActual.estaVacia()) {
-      const bono = this.#gestorOleadas.calcularBonoOleada(this.jugador.getOleadaActual());
-      this.jugador.ganarPuntos(bono);
       this.jugador.avanzarOleada();
-      this.#bonoOleada = bono;
+      this.#oleadaSuperada = true;
       this.#registro.encolar(
-        `¡Oleada ${this.jugador.getOleadaActual() - 1} superada! Bono: +${bono} puntos. Preparando oleada ${this.jugador.getOleadaActual()}...`,
+        `¡Oleada ${this.jugador.getOleadaActual() - 1} superada! Preparando oleada ${this.jugador.getOleadaActual()}...`,
       );
       this.#colaActual = this.#gestorOleadas.generarOleada(this.jugador.getOleadaActual());
     }
@@ -319,9 +368,9 @@ export class Juego {
     return this.#llegadas;
   }
 
-  /** @returns {number} bono ganado si en el último turno se superó una oleada (0 si no) */
-  getBonoOleada() {
-    return this.#bonoOleada;
+  /** @returns {boolean} true si en el último turno se superó una oleada */
+  huboOleadaNueva() {
+    return this.#oleadaSuperada;
   }
 
   getTurno() {

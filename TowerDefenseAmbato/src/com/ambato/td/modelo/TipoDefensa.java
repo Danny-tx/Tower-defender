@@ -7,11 +7,11 @@ package com.ambato.td.modelo;
  */
 public enum TipoDefensa {
     // (nombre, danioBase, rango, costo, municionInicial, descripcion)
-    VENDEDORA_CHOCLO("Vendedora de Choclos", 7, 4, 25, TipoMunicion.NORMAL,
+    VENDEDORA_CHOCLO("Vendedora de Choclos", 49, 4, 60, TipoMunicion.NORMAL,
             "Balanceada: daño y rango medios"),
-    PANADERO_PINLLO("Panadero de Pinllo", 4, 3, 20, TipoMunicion.NORMAL,
+    PANADERO_PINLLO("Panadero de Pinllo", 28, 3, 45, TipoMunicion.NORMAL,
             "Rápido: lanza migajas de pan, daño bajo, rango corto"),
-    CARRO_HELADOS("Carro de Helados del Parque Montalvo", 8, 5, 35, TipoMunicion.HELADO,
+    CARRO_HELADOS("Carro de Helados del Parque Montalvo", 56, 5, 80, TipoMunicion.HELADO,
             "Lanza helados que ralentizan al enemigo, rango largo");
 
     private final String nombre;

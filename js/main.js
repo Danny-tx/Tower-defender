@@ -6,7 +6,7 @@ import { TipoDefensa } from './motor/TipoDefensa.js';
 import { TipoMunicion } from './motor/TipoMunicion.js';
 import { htmlAcciones, htmlBitacora, htmlEstructuras, htmlHud, htmlResumen } from './ui/Paneles.js';
 import { guardarRecord, leerRecord } from './ui/Record.js';
-import { dibujar, invalidarFondo, limpiarEfectos, pasoEnPunto, prepararLienzo, registrarEfectos } from './ui/Render.js';
+import { anunciarDerrota, dibujar, invalidarFondo, limpiarEfectos, pasoEnPunto, prepararLienzo, registrarEfectos } from './ui/Render.js';
 import { precargarSprites } from './ui/Sprites.js';
 
 /** @typedef {import('./motor/Juego.js').Resultado} Resultado */
@@ -18,11 +18,14 @@ import { precargarSprites } from './ui/Sprites.js';
  *   velocidad: 1 | 2,
  *   acumulado: number,
  *   pasoResaltado: number | null,
+ *   finEn: number | null,
  * }} Partida
  */
 
 /** Duración de un turno a velocidad x1, en ms (un turno = un "Avanzar turno" de la Fase 1). */
 const MS_POR_TURNO = 1200;
+/** Tiempo que se ve el último turno antes de la pantalla de Game Over, en ms. */
+const MS_ANTES_DEL_FIN = 2400;
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -51,7 +54,8 @@ function mostrarPantalla(id) {
 
 function mostrarMenu() {
   partida = null;
-  $('menu-record').textContent = String(leerRecord());
+  $('menu-record-normal').textContent = String(leerRecord(false));
+  $('menu-record-hardcore').textContent = String(leerRecord(true));
   mostrarPantalla('pantalla-menu');
 }
 
@@ -69,6 +73,7 @@ function iniciarPartida(hardcore) {
     velocidad: 1,
     acumulado: 0,
     pasoResaltado: null,
+    finEn: null,
   };
   mostrarPantalla('pantalla-juego');
   avisar('Elige una defensa, colócala en el camino y pulsa ▶ Jugar.', true);
@@ -77,13 +82,25 @@ function iniciarPartida(hardcore) {
 
 /** @param {Juego} juego */
 function terminarPartida(juego) {
+  const hardcore = juego.jugador.isModoHardcore();
   const oleada = juego.jugador.getOleadaActual();
-  const previo = leerRecord();
+  const previo = leerRecord(hardcore);
   const esNuevo = oleada > previo;
-  if (esNuevo) guardarRecord(oleada);
+  if (esNuevo) guardarRecord(hardcore, oleada);
   $('resumen-fin').innerHTML = htmlResumen(juego, previo, esNuevo);
   partida = null;
   mostrarPantalla('pantalla-fin');
+}
+
+/**
+ * Cambia la defensa seleccionada. El patrón de munición en armado se descarta
+ * al cambiar de defensa, para no comprárselo a la torre equivocada.
+ * @param {Partida} p
+ * @param {import('./motor/Defensa.js').Defensa | null} d
+ */
+function seleccionar(p, d) {
+  if (p.seleccion !== d) p.borrador = new Cola();
+  p.seleccion = d;
 }
 
 /**
@@ -93,7 +110,7 @@ function terminarPartida(juego) {
 function validarSeleccion(p) {
   if (p.seleccion === null) return;
   for (const d of p.juego.defensas) if (d === p.seleccion) return;
-  p.seleccion = null;
+  seleccionar(p, null);
 }
 
 function refrescar() {
@@ -133,14 +150,22 @@ let ultimo = performance.now();
 function bucle(ahora) {
   const dt = Math.min(100, ahora - ultimo);
   ultimo = ahora;
-  if (partida && !partida.pausa) {
+  if (partida && partida.finEn !== null) {
+    // último turno: se deja ver quién llegó al campo antes del Game Over
+    partida.acumulado = Math.min(MS_POR_TURNO, partida.acumulado + dt);
+    if (ahora >= partida.finEn) terminarPartida(partida.juego);
+  } else if (partida && !partida.pausa) {
     partida.acumulado += dt * partida.velocidad;
     if (partida.acumulado >= MS_POR_TURNO) {
       partida.acumulado = 0;
       partida.juego.avanzarTurno();
       registrarEfectos(partida.juego, ahora);
-      if (partida.juego.terminado()) terminarPartida(partida.juego);
-      else refrescar();
+      if (partida.juego.terminado()) {
+        partida.finEn = ahora + MS_ANTES_DEL_FIN;
+        partida.modo = 'normal';
+        anunciarDerrota(ahora);
+      }
+      refrescar();
     }
   }
   if (partida) {
@@ -167,7 +192,7 @@ function bucle(ahora) {
  */
 function manejarAccion(accion, arg) {
   if (accion === 'menu') return mostrarMenu();
-  if (!partida) return;
+  if (!partida || partida.finEn !== null) return;
   const j = partida.juego;
   const d = partida.seleccion;
   switch (accion) {
@@ -181,7 +206,7 @@ function manejarAccion(accion, arg) {
       break;
     case 'mover-tope':
       partida.modo = 'mover';
-      partida.seleccion = j.defensas.verTope();
+      seleccionar(partida, j.defensas.verTope());
       avisar('Toca el paso al que quieres mover el tope.', true);
       break;
     case 'quitar-tope':
@@ -215,7 +240,7 @@ function manejarAccion(accion, arg) {
     case 'seleccionar': {
       let i = 0;
       for (const x of j.defensas) {
-        if (i++ === Number(arg)) partida.seleccion = x;
+        if (i++ === Number(arg)) seleccionar(partida, x);
       }
       break;
     }
@@ -235,7 +260,7 @@ for (const boton of document.querySelectorAll('[data-modo]')) {
 }
 
 $('btn-pausa').addEventListener('click', () => {
-  if (!partida) return;
+  if (!partida || partida.finEn !== null) return;
   partida.pausa = !partida.pausa;
   refrescar();
 });
@@ -249,7 +274,7 @@ $('btn-velocidad').addEventListener('click', () => {
 $('btn-salir').addEventListener('click', mostrarMenu);
 
 lienzo.addEventListener('click', (ev) => {
-  if (!partida) return;
+  if (!partida || partida.finEn !== null) return;
   const paso = pasoEnPunto(lienzo, ev.clientX, ev.clientY);
   if (paso === null) return;
   const j = partida.juego;
@@ -257,7 +282,7 @@ lienzo.addEventListener('click', (ev) => {
     partida.modo = 'normal';
     partida.pasoResaltado = null;
     const r = j.colocarDefensa(partida.tipoAColocar, paso);
-    if (r.ok) partida.seleccion = j.defensas.verTope();
+    if (r.ok) seleccionar(partida, j.defensas.verTope());
     return aplicar(r);
   }
   if (partida.modo === 'mover') {
@@ -268,7 +293,7 @@ lienzo.addEventListener('click', (ev) => {
   // seleccionar la defensa más reciente en ese paso
   for (const d of j.defensas) {
     if (d.getPosicionEnCamino() === paso) {
-      partida.seleccion = d;
+      seleccionar(partida, d);
       return refrescar();
     }
   }

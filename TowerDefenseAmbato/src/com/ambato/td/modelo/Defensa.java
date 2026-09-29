@@ -46,14 +46,14 @@ public class Defensa {
         NodoDoble<NivelMejora> n1 = progresion.agregarFinal(
                 new NivelMejora(1, RamaMejora.BASE, 1.0, 1, "Nivel inicial"));
         NodoDoble<NivelMejora> n2 = progresion.agregarFinal(
-                new NivelMejora(2, RamaMejora.BASE, 1.3, 1, "Mejora base (+30% daño) - elige rama"));
+                new NivelMejora(2, RamaMejora.BASE, 1.6, 1, "Mejora base (+60% daño) - elige rama"));
 
         this.inicioRamaRapida = crearRama(n2,
-                new NivelMejora(3, RamaMejora.RAPIDA, 1.1, 2, "Rama rápida: 2 disparos/turno"),
-                new NivelMejora(4, RamaMejora.RAPIDA, 1.2, 3, "Rama rápida: 3 disparos/turno"));
+                new NivelMejora(3, RamaMejora.RAPIDA, 1.5, 2, "Rama rápida: 2 disparos/turno"),
+                new NivelMejora(4, RamaMejora.RAPIDA, 1.8, 3, "Rama rápida: 3 disparos/turno"));
         this.inicioRamaDoble = crearRama(n2,
-                new NivelMejora(3, RamaMejora.DOBLE, 1.8, 1, "Rama doble: proyectil doble"),
-                new NivelMejora(4, RamaMejora.DOBLE, 2.4, 1, "Rama doble: proyectil doble reforzado"));
+                new NivelMejora(3, RamaMejora.DOBLE, 2.5, 1, "Rama doble: proyectil doble"),
+                new NivelMejora(4, RamaMejora.DOBLE, 3.5, 1, "Rama doble: proyectil doble reforzado"));
 
         this.actual = n1; // toda defensa empieza en nivel 1
     }

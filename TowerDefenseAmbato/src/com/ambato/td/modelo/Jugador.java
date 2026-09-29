@@ -7,7 +7,10 @@ public class Jugador {
     public static final int VIDA_MAXIMA = 150;
     // Puntos de arranque: sin esto sería imposible comprar la primera
     // defensa (no hay forma de ganar puntos sin al menos una defensa activa).
-    public static final int PUNTOS_INICIALES = 40;
+    public static final int PUNTOS_INICIALES = 110;
+    // En Hardcore un solo enemigo que llegue termina la partida: se arranca con
+    // más puntos para poder armar una defensa decente desde la oleada 1.
+    public static final int PUNTOS_INICIALES_HARDCORE = 170;
     private static final int VIDA_POR_COMPRA = 15;
     private static final int COSTO_BASE_VIDA = 15;
     private static final int INCREMENTO_COSTO_VIDA = 10;
@@ -23,8 +26,9 @@ public class Jugador {
     public Jugador(boolean modoHardcore) {
         this.modoHardcore = modoHardcore;
         this.vida = VIDA_INICIAL;
-        this.puntos = PUNTOS_INICIALES;
-        this.puntosTotalesAcumulados = PUNTOS_INICIALES;
+        int iniciales = modoHardcore ? PUNTOS_INICIALES_HARDCORE : PUNTOS_INICIALES;
+        this.puntos = iniciales;
+        this.puntosTotalesAcumulados = iniciales;
         this.enemigosEliminados = 0;
         this.oleadaActual = 1;
         this.comprasDeVidaRealizadas = 0;
@@ -33,6 +37,14 @@ public class Jugador {
     public void ganarPuntos(int cantidad) {
         puntos += cantidad;
         puntosTotalesAcumulados += cantidad;
+    }
+
+    /**
+     * Devuelve puntos gastados (desapilar una defensa o una mejora fallida).
+     * No cuenta para el total acumulado: no son puntos ganados.
+     */
+    public void reembolsarPuntos(int cantidad) {
+        puntos += cantidad;
     }
 
     public boolean gastarPuntos(int cantidad) {

@@ -18,7 +18,12 @@ import java.util.Scanner;
  */
 public class Juego {
 
-    private static final String ARCHIVO_RECORD = "record.txt";
+    // Un récord por modo (Normal y Hardcore no son comparables)
+    private static final String ARCHIVO_RECORD_NORMAL = "record_normal.txt";
+    private static final String ARCHIVO_RECORD_HARDCORE = "record_hardcore.txt";
+    // Cada defensa nueva cuesta un 10% más por cada defensa que ya está en la pila:
+    // premia mejorar pocas defensas en lugar de llenar el camino.
+    private static final double INCREMENTO_COSTO_POR_DEFENSA = 0.10;
 
     // Hitos de Ambato sobre el camino de 20 pasos: uno cada 5 pasos (0, 5, 10, 15, 20)
     private static final int PASOS_ENTRE_HITOS = 5;
@@ -101,7 +106,7 @@ public class Juego {
         System.out.println("Elige el tipo de defensa:");
         for (int i = 0; i < tipos.length; i++) {
             System.out.println((i + 1) + ". " + tipos[i].getNombre() + " (" + tipos[i].getDescripcion()
-                    + ") - " + tipos[i].getCosto() + " pts");
+                    + ") - " + costoColocar(tipos[i]) + " pts");
         }
         int opcion = leerEntero("Tipo: ");
         if (opcion < 1 || opcion > tipos.length) {
@@ -110,8 +115,9 @@ public class Juego {
         }
         TipoDefensa tipo = tipos[opcion - 1];
 
-        if (!jugador.gastarPuntos(tipo.getCosto())) {
-            System.out.println("No tienes suficientes puntos (necesitas " + tipo.getCosto() + ").");
+        int costo = costoColocar(tipo);
+        if (!jugador.gastarPuntos(costo)) {
+            System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
             return;
         }
 
@@ -123,6 +129,18 @@ public class Juego {
                 + " (" + describirUbicacion(posicion) + ").");
     }
 
+    /**
+     * Costo de colocar una defensa de ese tipo ahora: el costo base sube un 10%
+     * por cada defensa que ya está en la pila.
+     */
+    private int costoColocar(TipoDefensa tipo) {
+        return costoConDefensasEnPila(tipo, defensas.getTamanio());
+    }
+
+    private static int costoConDefensasEnPila(TipoDefensa tipo, int defensasEnPila) {
+        return (int) Math.round(tipo.getCosto() * (1 + INCREMENTO_COSTO_POR_DEFENSA * defensasEnPila));
+    }
+
     private void moverOQuitarDefensa() {
         if (defensas.estaVacia()) {
             System.out.println("No hay defensas colocadas.");
@@ -131,7 +149,10 @@ public class Juego {
         Defensa tope = defensas.verTope();
         System.out.println("La última defensa colocada es: " + tope);
         System.out.println("1. Moverla a otra posición");
-        System.out.println("2. Quitarla del mapa");
+        // Como solo se quita el tope, cuando se colocó había (tamaño - 1) defensas
+        // en la pila: el reembolso es exactamente lo que se pagó por ella.
+        int reembolso = costoConDefensasEnPila(tope.getTipo(), defensas.getTamanio() - 1);
+        System.out.println("2. Quitarla del mapa (reembolso: " + reembolso + " pts)");
         System.out.println("0. Cancelar");
         int opcion = leerEntero("Elige: ");
 
@@ -143,22 +164,38 @@ public class Juego {
                     + " (" + describirUbicacion(nuevaPos) + ").");
         } else if (opcion == 2) {
             Defensa removida = defensas.desapilar();
-            System.out.println(removida.getNombre() + " fue removido(a) del mapa.");
+            jugador.reembolsarPuntos(reembolso);
+            System.out.println(removida.getNombre() + " fue removido(a) del mapa. Reembolso: +" + reembolso + " pts.");
         } else {
             System.out.println("Cancelado.");
         }
     }
 
-    private static final int COSTO_MEJORAR_NIVEL = 15;
-    private static final int COSTO_ELEGIR_RAMA = 20;
+    // Mejorar cuesta un porcentaje del costo base de la defensa: mejorar una
+    // defensa cara (Carro de Helados) cuesta más que mejorar una barata (Panadero).
+    private static final double PORCENTAJE_MEJORA_NIVEL_2 = 0.35;
+    private static final double PORCENTAJE_ELEGIR_RAMA = 0.55;
+    private static final double PORCENTAJE_MEJORA_NIVEL_4 = 0.75;
+
+    /** Costo del siguiente paso de mejora de esa defensa, según su nivel actual. */
+    private int costoMejora(Defensa d) {
+        double porcentaje;
+        switch (d.getNivelActual().getNumeroNivel()) {
+            case 1: porcentaje = PORCENTAJE_MEJORA_NIVEL_2; break;
+            case 2: porcentaje = PORCENTAJE_ELEGIR_RAMA; break;
+            default: porcentaje = PORCENTAJE_MEJORA_NIVEL_4; break;
+        }
+        return (int) Math.round(d.getTipo().getCosto() * porcentaje);
+    }
 
     private void mejorarDefensa() {
         Defensa d = elegirDefensa();
         if (d == null) return;
+        int costo = costoMejora(d);
 
         if (d.puedeElegirRama()) {
             System.out.println(d.getNombre() + " está lista para elegir rama de mejora (costo: "
-                    + COSTO_ELEGIR_RAMA + " pts):");
+                    + costo + " pts):");
             System.out.println("1. Rama RÁPIDA (más disparos por turno)");
             System.out.println("2. Rama DOBLE (proyectil doble, más daño)");
             int rama = leerEntero("Elige rama: ");
@@ -171,8 +208,8 @@ public class Juego {
                 System.out.println("Opción inválida.");
                 return;
             }
-            if (!jugador.gastarPuntos(COSTO_ELEGIR_RAMA)) {
-                System.out.println("No tienes suficientes puntos (necesitas " + COSTO_ELEGIR_RAMA + ").");
+            if (!jugador.gastarPuntos(costo)) {
+                System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
                 return;
             }
             try {
@@ -180,14 +217,14 @@ public class Juego {
                 System.out.println("¡" + d.getNombre() + " eligió su rama de especialización!");
             } catch (IllegalStateException e) {
                 System.out.println("Error: " + e.getMessage());
-                jugador.ganarPuntos(COSTO_ELEGIR_RAMA); // reembolso si algo salió mal
+                jugador.reembolsarPuntos(costo); // reembolso si algo salió mal
             }
             return;
         }
 
-        System.out.println("Mejorar " + d.getNombre() + " cuesta " + COSTO_MEJORAR_NIVEL + " pts.");
-        if (!jugador.gastarPuntos(COSTO_MEJORAR_NIVEL)) {
-            System.out.println("No tienes suficientes puntos (necesitas " + COSTO_MEJORAR_NIVEL + ").");
+        System.out.println("Mejorar " + d.getNombre() + " cuesta " + costo + " pts.");
+        if (!jugador.gastarPuntos(costo)) {
+            System.out.println("No tienes suficientes puntos (necesitas " + costo + ").");
             return;
         }
         try {
@@ -195,7 +232,7 @@ public class Juego {
             System.out.println(d.getNombre() + " ahora está en: " + d.getNivelActual());
         } catch (IllegalStateException e) {
             System.out.println("Error: " + e.getMessage());
-            jugador.ganarPuntos(COSTO_MEJORAR_NIVEL); // reembolso si no se pudo mejorar
+            jugador.reembolsarPuntos(costo); // reembolso si no se pudo mejorar
         }
     }
 
@@ -363,11 +400,9 @@ public class Juego {
 
         // 6) Si la oleada terminó, generar la siguiente
         if (colaActual.estaVacia()) {
-            int bono = gestorOleadas.calcularBonoOleada(jugador.getOleadaActual());
-            jugador.ganarPuntos(bono);
             jugador.avanzarOleada();
-            System.out.println("\n¡Oleada " + (jugador.getOleadaActual() - 1) + " superada! Bono: +" + bono
-                    + " puntos. Preparando oleada " + jugador.getOleadaActual() + "...");
+            System.out.println("\n¡Oleada " + (jugador.getOleadaActual() - 1) + " superada! Preparando oleada "
+                    + jugador.getOleadaActual() + "...");
             colaActual = gestorOleadas.generarOleada(jugador.getOleadaActual());
         }
     }
@@ -480,7 +515,8 @@ public class Juego {
         System.out.println("Puntos totales acumulados: " + jugador.getPuntosTotalesAcumulados());
 
         if (oleadaAlcanzada > mejorRecordPrevio) {
-            System.out.println("\n¡NUEVO RÉCORD! (anterior: oleada " + mejorRecordPrevio + ")");
+            System.out.println("\n¡NUEVO RÉCORD en modo " + (jugador.isModoHardcore() ? "Hardcore" : "Normal")
+                    + "! (anterior: oleada " + mejorRecordPrevio + ")");
             guardarRecord(oleadaAlcanzada);
         } else {
             System.out.println("Récord actual: oleada " + mejorRecordPrevio);
@@ -488,8 +524,12 @@ public class Juego {
         System.out.println("======================================================");
     }
 
+    private String archivoRecord() {
+        return jugador.isModoHardcore() ? ARCHIVO_RECORD_HARDCORE : ARCHIVO_RECORD_NORMAL;
+    }
+
     private int leerRecordGuardado() {
-        File archivo = new File(ARCHIVO_RECORD);
+        File archivo = new File(archivoRecord());
         if (!archivo.exists()) {
             return 0;
         }
@@ -502,7 +542,7 @@ public class Juego {
     }
 
     private void guardarRecord(int oleada) {
-        try (PrintWriter pw = new PrintWriter(new FileWriter(ARCHIVO_RECORD))) {
+        try (PrintWriter pw = new PrintWriter(new FileWriter(archivoRecord()))) {
             pw.println(oleada);
         } catch (IOException e) {
             System.out.println("(No se pudo guardar el récord: " + e.getMessage() + ")");

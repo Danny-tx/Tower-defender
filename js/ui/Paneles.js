@@ -1,4 +1,4 @@
-import { COSTO_ELEGIR_RAMA, COSTO_MEJORAR_NIVEL, describirUbicacion } from '../motor/Juego.js';
+import { describirUbicacion } from '../motor/Juego.js';
 import { Jugador } from '../motor/Jugador.js';
 import { TipoDefensa } from '../motor/TipoDefensa.js';
 import { TipoMunicion } from '../motor/TipoMunicion.js';
@@ -59,14 +59,14 @@ function desactivar(condicion) {
 export function htmlHud(j, semilla) {
   const jug = j.jugador;
   const vida = jug.isModoHardcore()
-    ? `<b>1 vida</b><small>Hardcore</small>`
+    ? `<b class="sin-margen">Sin margen</b><small>1 plaga en el campo = fin</small>`
     : `<b>${jug.getVida()}<span>/${Jugador.VIDA_MAXIMA}</span></b>
        <span class="barra-vida"><i style="width:${(jug.getVida() / Jugador.VIDA_MAXIMA) * 100}%"></i></span>`;
   /** @param {string} icono @param {string} etiqueta @param {string | number} valor */
   const dato = (icono, etiqueta, valor) =>
     `<div class="stat">${img(icono, 'stat-icono')}<div><small>${etiqueta}</small><b>${valor}</b></div></div>`;
   return `
-    <div class="stat stat-vida">${img('icono-vida', 'stat-icono')}<div><small>Salud</small>${vida}</div></div>
+    <div class="stat stat-vida">${img(jug.isModoHardcore() ? 'icono-eliminados' : 'icono-vida', 'stat-icono')}<div><small>${jug.isModoHardcore() ? 'Hardcore' : 'Salud'}</small>${vida}</div></div>
     ${dato('icono-flor', 'Flores', jug.getPuntos())}
     ${dato('icono-oleada', 'Oleada', jug.getOleadaActual())}
     ${dato('icono-eliminados', 'Plagas', jug.getEnemigosEliminados())}
@@ -90,16 +90,17 @@ export function htmlAcciones(e) {
   const j = e.juego;
   const puntos = j.jugador.getPuntos();
 
-  let h = `<section class="caja"><h2>Defensas <span class="etiqueta">se apilan en la Pila</span></h2><div class="tienda">`;
+  let h = `<section class="caja"><h2>Defensas <span class="etiqueta">se apilan en la Pila · +10% de costo por cada una</span></h2><div class="tienda">`;
   for (const tipo of TipoDefensa.values()) {
     const activo = e.modo === 'colocar' && e.tipoAColocar === tipo ? ' activo' : '';
     const inicial = tipo.getMunicionInicial();
-    h += `<button class="carta-defensa${activo}" data-accion="colocar" data-arg="${tipo.clave}" ${desactivar(puntos < tipo.getCosto())}>
+    const costo = j.costoColocar(tipo);
+    h += `<button class="carta-defensa${activo}" data-accion="colocar" data-arg="${tipo.clave}" ${desactivar(puntos < costo)}>
       <span class="retrato">${img('defensa-' + tipo.clave, '', tipo.getNombre())}</span>
       <span class="carta-info">
-        <span class="carta-titulo"><b>${esc(tipo.getNombre())}</b><span class="precio">${img('icono-flor')}${tipo.getCosto()}</span></span>
+        <span class="carta-titulo"><b>${esc(tipo.getNombre())}</b><span class="precio">${img('icono-flor')}${costo}</span></span>
         <small>${esc(tipo.getDescripcion())}</small>
-        ${barraStat(tipo.getDanioBase(), 8, 'Daño')}
+        ${barraStat(tipo.getDanioBase(), 16, 'Daño')}
         ${barraStat(tipo.getRango(), 5, 'Rango')}
         <small class="municion-inicial">${img('municion-' + inicial.clave)} Dispara: ${esc(inicial.getNombre())}</small>
       </span></button>`;
@@ -130,13 +131,15 @@ export function htmlAcciones(e) {
         <span><small>Rango</small><b>${d.getRango()}</b></span>
       </div><div class="fila">`;
     if (d.puedeElegirRama()) {
-      const sinPuntos = desactivar(puntos < COSTO_ELEGIR_RAMA);
-      h += `<button class="btn-principal" data-accion="rama" data-arg="RAPIDA" ${sinPuntos}>Rama rápida<small>${COSTO_ELEGIR_RAMA} flores · +disparos</small></button>
-        <button class="btn-principal" data-accion="rama" data-arg="DOBLE" ${sinPuntos}>Rama doble<small>${COSTO_ELEGIR_RAMA} flores · +daño</small></button>`;
+      const costoRama = j.costoMejora(d);
+      const sinPuntos = desactivar(puntos < costoRama);
+      h += `<button class="btn-principal" data-accion="rama" data-arg="RAPIDA" ${sinPuntos}>Rama rápida<small>${costoRama} flores · +disparos</small></button>
+        <button class="btn-principal" data-accion="rama" data-arg="DOBLE" ${sinPuntos}>Rama doble<small>${costoRama} flores · +daño</small></button>`;
     } else {
       const maximo = d.getNodoActual().siguiente === null;
-      h += `<button class="btn-principal" data-accion="mejorar" ${desactivar(maximo || puntos < COSTO_MEJORAR_NIVEL)}>${
-        maximo ? 'Nivel máximo' : `Mejorar<small>${COSTO_MEJORAR_NIVEL} flores</small>`
+      const costoMejora = j.costoMejora(d);
+      h += `<button class="btn-principal" data-accion="mejorar" ${desactivar(maximo || puntos < costoMejora)}>${
+        maximo ? 'Nivel máximo' : `Mejorar<small>${costoMejora} flores</small>`
       }</button>`;
     }
     h += `<button data-accion="desmejorar" ${desactivar(d.getNodoActual().anterior === null)}>Desmejorar<small>sin reembolso</small></button></div>`;
@@ -196,7 +199,7 @@ export function htmlEstructuras(e) {
   h += `<section class="caja"><h2>Pila de defensas <span class="etiqueta">LIFO</span><span class="contador">${j.defensas.getTamanio()}</span></h2>
     <div class="fila">
       <button data-accion="mover-tope" ${desactivar(j.defensas.estaVacia())}>Mover tope</button>
-      <button data-accion="quitar-tope" ${desactivar(j.defensas.estaVacia())}>Desapilar</button>
+      <button data-accion="quitar-tope" ${desactivar(j.defensas.estaVacia())}>Desapilar${j.defensas.estaVacia() ? '' : `<small>reembolso +${j.reembolsoTope()}</small>`}</button>
     </div><div class="pila">`;
   let i = 0;
   for (const d of j.defensas) {
@@ -310,6 +313,7 @@ export function htmlBitacora(j) {
  */
 export function htmlResumen(j, recordPrevio, esNuevo) {
   const jug = j.jugador;
+  const modo = jug.isModoHardcore() ? 'Hardcore' : 'Normal';
   return `${img('guaytambo', 'arbol-marchito', 'Guaytambo marchito')}
     <h1>¡Se perdieron los Guaytambos!</h1>
     <p>Las plagas llegaron al campo antes de la Fiesta de las Flores y las Frutas.</p>
@@ -319,6 +323,6 @@ export function htmlResumen(j, recordPrevio, esNuevo) {
       <div class="stat">${img('icono-flor', 'stat-icono')}<div><small>Flores totales</small><b>${jug.getPuntosTotalesAcumulados()}</b></div></div>
       <div class="stat">${img(jug.isModoHardcore() ? 'icono-eliminados' : 'icono-vida', 'stat-icono')}<div><small>Modo</small><b>${jug.isModoHardcore() ? 'Hardcore' : 'Normal'}</b></div></div>
     </div>
-    <p class="record${esNuevo ? ' nuevo' : ''}">${esNuevo ? `¡NUEVO RÉCORD! (antes: oleada ${recordPrevio})` : `Récord: oleada ${recordPrevio}`}</p>
+    <p class="record${esNuevo ? ' nuevo' : ''}">${esNuevo ? `¡NUEVO RÉCORD ${modo}! (antes: oleada ${recordPrevio})` : `Récord ${modo}: oleada ${recordPrevio}`}</p>
     <button class="btn-principal grande" data-accion="menu">Volver al menú</button>`;
 }

@@ -19,13 +19,14 @@ import { claveEnemigo, COLOR_MUNICION, sprite } from './Sprites.js';
 
 /**
  * @typedef {object} Efecto
- * @property {'texto' | 'banner' | 'flash' | 'puff'} tipo
+ * @property {'texto' | 'banner' | 'flash' | 'puff' | 'llegada'} tipo
  * @property {number} x
  * @property {number} y
  * @property {string} texto
  * @property {string} color
  * @property {number} inicio
  * @property {number} duracion
+ * @property {number} [tam] tamaño de letra (banner)
  */
 
 /** Dibujo del mapa en Canvas 2D con sprites pixel art. */
@@ -124,15 +125,22 @@ export function registrarEfectos(juego, ahora) {
   }
   for (const llegada of juego.getLlegadas()) {
     const [x, y] = centroPaso(TOTAL_PASOS_CAMINO);
+    efectos.encolar({ tipo: 'llegada', x, y, texto: claveEnemigo(llegada.enemigo.getNombre()), color: '', inicio: ahora, duracion: 2200 });
     efectos.encolar({ tipo: 'texto', x, y: y - 12, texto: '-' + llegada.danio, color: '#ff5a5a', inicio: ahora, duracion: 1400 });
     efectos.encolar({ tipo: 'flash', x: 0, y: 0, texto: '', color: '#e84a4a', inicio: ahora, duracion: 450 });
   }
-  if (juego.getBonoOleada() > 0) {
+  if (juego.huboOleadaNueva()) {
     const texto = `OLEADA ${juego.jugador.getOleadaActual()}`;
-    const [bx, by] = centroPaso(TOTAL_PASOS_CAMINO);
-    efectos.encolar({ tipo: 'texto', x: bx + 20, y: by - 14, texto: `BONO +${juego.getBonoOleada()}`, color: '#ffd166', inicio: ahora + 300, duracion: 1800 });
     efectos.encolar({ tipo: 'banner', x: ANCHO / 2, y: ALTO / 2, texto, color: '#f7a8c4', inicio: ahora + 300, duracion: 1800 });
   }
+}
+
+/**
+ * Anuncio final cuando se pierden los Guaytambos (antes de la pantalla de Game Over).
+ * @param {number} ahora
+ */
+export function anunciarDerrota(ahora) {
+  efectos.encolar({ tipo: 'banner', x: ANCHO / 2, y: ALTO / 2, texto: '¡SE PERDIERON LOS GUAYTAMBOS!', color: '#e84a4a', inicio: ahora + 500, duracion: 2000, tam: 8 });
 }
 
 export function limpiarEfectos() {
@@ -399,14 +407,24 @@ function dibujarDefensas(ctx, v) {
  * @param {Vista} v
  */
 function dibujarEnemigos(ctx, v) {
+  // La Cola nunca deja que alguien adelante al de enfrente, pero sí que lo
+  // alcance: varios pueden compartir el mismo paso. Se dibujan en fila, cada
+  // uno un poco más atrás que el anterior, para que se vea el orden FIFO.
   const porPaso = new Array(TOTAL_PASOS_CAMINO + 1).fill(0);
   let k = 0;
   for (const e of v.juego.getColaEnemigos()) {
     const pos = posicionAnimada(e, v.progreso);
     const n = porPaso[Math.min(TOTAL_PASOS_CAMINO, Math.round(pos))]++;
-    const [x, y] = centroPaso(pos);
-    const [xSig] = centroPaso(pos + 0.5);
-    dibujarEnemigo(ctx, e, x + ((n % 3) - 1) * 7, y + ((Math.floor(n / 3) % 3) - 1) * 6, xSig < x - 0.1, v.ahora, k++);
+    const atras = Math.min(n, 3) * 0.32;
+    const [xSig0] = centroPaso(pos + 0.5);
+    const [x0] = centroPaso(pos);
+    let [x, y] = centroPaso(Math.max(0, pos - atras));
+    if (pos - atras < 0 || n > 3) {
+      // en la salida (paso 0) o si hay muchos juntos: fila escalonada
+      x += (((n % 4) - 1.5) * 7);
+      y += ((Math.floor(n / 4) % 3) - 1) * 7;
+    }
+    dibujarEnemigo(ctx, e, x, y, xSig0 < x0 - 0.1, v.ahora, k++);
   }
 }
 
@@ -526,6 +544,13 @@ function dibujarEfectos(ctx, ahora) {
         const r = 3 + t * 12;
         rect(ctx, a % 2 ? '#ffffff' : ef.color, ef.x + Math.cos(ang) * r - 1.5, ef.y + Math.sin(ang) * r - 1.5, 3, 3);
       }
+    } else if (ef.tipo === 'llegada') {
+      // el enemigo que llegó salta sobre el campo y se desvanece
+      const img = sprite(ef.texto);
+      ctx.globalAlpha = t > 0.75 ? (1 - t) / 0.25 : 1;
+      const salto = Math.abs(Math.sin(t * Math.PI * 4)) * 6;
+      if (img) ctx.drawImage(img, Math.round(ef.x - 8), Math.round(ef.y - 12 - salto));
+      rect(ctx, '#e84a4a', ef.x - 9, ef.y + 6, 18, 2);
     } else if (ef.tipo === 'flash') {
       ctx.globalAlpha = 0.35 * (1 - t);
       rect(ctx, ef.color, 0, 0, ANCHO, ALTO);
@@ -535,7 +560,7 @@ function dibujarEfectos(ctx, ahora) {
       rect(ctx, 'rgba(27, 18, 16, 0.75)', 0, ef.y - 14, ANCHO, 28);
       rect(ctx, ef.color, 0, ef.y - 14, ANCHO, 2);
       rect(ctx, ef.color, 0, ef.y + 12, ANCHO, 2);
-      textoPixel(ctx, ef.texto, ef.x - (1 - entrada) * 80, ef.y, 14, '#fff3a0');
+      textoPixel(ctx, ef.texto, ef.x - (1 - entrada) * 80, ef.y, ef.tam ?? 14, '#fff3a0');
     }
     ctx.globalAlpha = 1;
   }

@@ -12,7 +12,11 @@ import com.ambato.td.modelo.Enemigo;
  * curva exponencial lo alcanza. Así cada oleada extra de récord cuesta más.
  *
  * Normal:   enemigos(n) = 3 + 3*(n-1)   | multiplicador(n) = 1.13^(n-1)
- * Hardcore: enemigos(n) = 3 + 2*(n-1)   | multiplicador(n) = 1.20^(n-1)
+ * Hardcore: enemigos(n) = 3 + 2*(n-1)   | multiplicador(n) = 1.18^(n-1)
+ *
+ * Economía: eliminar un enemigo da 2 + vidaOriginal/8 puntos y no hay bono
+ * por superar una oleada: el dinero es escaso, alcanza para más o menos una
+ * compra por oleada.
  *
  * Introducción gradual: la oleada 1 solo trae enemigos DEBIL, los NORMAL
  * aparecen desde la oleada 2, los FUERTE desde la 3 y los ELITE (jefes,
@@ -21,12 +25,12 @@ import com.ambato.td.modelo.Enemigo;
 public class GestorOleadas {
 
     private static final double CRECIMIENTO_NORMAL = 1.13;   // +13% por oleada
-    private static final double CRECIMIENTO_HARDCORE = 1.20; // +20% por oleada
+    private static final double CRECIMIENTO_HARDCORE = 1.18; // +18% por oleada
     private static final int OLEADA_INICIO_NORMALES = 2;
     private static final int OLEADA_INICIO_FUERTES = 3;
     private static final int OLEADA_INICIO_ELITES = 5;
-    private static final int BONO_BASE_OLEADA = 15;
-    private static final int BONO_POR_NUMERO_OLEADA = 3;
+    private static final int PUNTOS_BASE_ELIMINACION = 2;
+    private static final int DIVISOR_VIDA_PUNTOS = 8;
 
     private final MazoEnemigos mazo;
     private final boolean modoHardcore;
@@ -69,13 +73,9 @@ public class GestorOleadas {
      */
     public int calcularPuntosPorEliminacion(Enemigo enemigo, int numeroOleada) {
         int vidaOriginal = (int) Math.round(enemigo.getVidaBase() / calcularMultiplicadorStats(numeroOleada));
-        return 10 + vidaOriginal / 5;
+        return PUNTOS_BASE_ELIMINACION + vidaOriginal / DIVISOR_VIDA_PUNTOS;
     }
 
-    /** Bono de puntos por superar la oleada indicada. */
-    public int calcularBonoOleada(int numeroOleada) {
-        return BONO_BASE_OLEADA + BONO_POR_NUMERO_OLEADA * numeroOleada;
-    }
 
     /** Genera la Cola FIFO de enemigos para la oleada indicada, ya escalados. */
     public Cola<Enemigo> generarOleada(int numeroOleada) {
