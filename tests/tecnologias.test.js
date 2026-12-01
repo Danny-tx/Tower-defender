@@ -62,7 +62,8 @@ test('solo se desbloquea con el padre general ya desbloqueado', () => {
 });
 
 test('comprar cobra el costo y sin flores no desbloquea', () => {
-  const j = new Juego(false); // 110
+  const j = new Juego(false);
+  j.jugador.gastarPuntos(j.jugador.getPuntos() - 110); // quedan 110 flores
   assert.equal(j.desbloquearTecnologia('cosecha').ok, true);
   assert.equal(j.jugador.getPuntos(), 80);
   assert.equal(j.desbloquearTecnologia('abono').ok, true); // 20

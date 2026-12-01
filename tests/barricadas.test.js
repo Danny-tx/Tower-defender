@@ -4,9 +4,15 @@ import { sembrar } from '../js/motor/Azar.js';
 import { Juego } from '../js/motor/Juego.js';
 
 const en = (j, o, d) => j.mapa.casillaDeCalle(o, d, 2);
+/** Partida con una cantidad fija de flores, para no depender del balance. */
+function juego(flores = 110) {
+  const j = new Juego(false);
+  j.jugador.gastarPuntos(j.jugador.getPuntos() - flores);
+  return j;
+}
 
 test('poner, rechazar y quitar barricadas en preparación', () => {
-  const j = new Juego(false); // 110 flores
+  const j = juego();
   assert.equal(j.ponerBarricada(j.mapa.casillaDeLugar('catedral')).ok, false);
   assert.equal(j.ponerBarricada(999).ok, false);
   assert.equal(j.ponerBarricada(en(j, 'ficoa', 'catedral')).ok, true);
@@ -26,7 +32,7 @@ test('poner, rechazar y quitar barricadas en preparación', () => {
 });
 
 test('máximo dos barricadas', () => {
-  const j = new Juego(false);
+  const j = juego();
   j.ponerBarricada(en(j, 'catedral', 'reloj'));
   j.ponerBarricada(en(j, 'montalvo', 'reloj')); // queda la ruta 3
   assert.equal(j.ponerBarricada(en(j, 'uta', 'campo')).ok, false);
@@ -36,8 +42,7 @@ test('máximo dos barricadas', () => {
 });
 
 test('sin flores suficientes no se cierra la calle', () => {
-  const j = new Juego(false);
-  j.jugador.gastarPuntos(100); // quedan 10
+  const j = juego(10);
   assert.equal(j.ponerBarricada(en(j, 'ficoa', 'catedral')).ok, false);
   assert.equal(j.mapa.grafo.sonAdyacentes('ficoa', 'catedral'), true);
   assert.equal(j.jugador.getPuntos(), 10);

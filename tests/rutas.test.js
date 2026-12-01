@@ -44,8 +44,9 @@ test('cada amenaza elige su ruta', () => {
 
 test('no se puede colocar ni mover fuera del mapa, y no se cobra', () => {
   const j = new Juego(false);
+  const flores = j.jugador.getPuntos();
   assert.equal(j.colocarDefensa(TipoDefensa.PANADERO_PINLLO, 999).ok, false);
-  assert.equal(j.jugador.getPuntos(), 110);
+  assert.equal(j.jugador.getPuntos(), flores);
   j.colocarDefensa(TipoDefensa.PANADERO_PINLLO, 0);
   assert.equal(j.moverTope(-1).ok, false);
   assert.equal(j.defensas.verTope().getCasilla(), 0);

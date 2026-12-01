@@ -35,7 +35,8 @@ test('mejorar, ramificar y degradar por el árbol', () => {
 });
 
 test('degradar devuelve la mitad del nivel', () => {
-  const j = new Juego(false); // 110 flores
+  const j = new Juego(false);
+  j.jugador.gastarPuntos(j.jugador.getPuntos() - 110); // quedan 110 flores
   j.colocarDefensa(TipoDefensa.VENDEDORA_CHOCLO, 0); // 50
   const d = j.defensas.verTope();
   j.mejorar(d); // 29

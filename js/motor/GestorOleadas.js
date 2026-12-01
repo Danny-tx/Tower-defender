@@ -12,11 +12,11 @@ import { CategoriaEnemigo } from './CategoriaEnemigo.js';
  * curva exponencial lo alcanza. Así cada oleada extra de récord cuesta más.
  *
  * Normal:   enemigos(n) = 3 + 3*(n-1)   | multiplicador(n) = 1.13^(n-1)
- * Hardcore: enemigos(n) = 3 + 2*(n-1)   | multiplicador(n) = 1.18^(n-1)
+ * Hardcore: enemigos(n) = 3 + (n-1)     | multiplicador(n) = 1.18^(n-1)
  *
- * Economía: eliminar un enemigo da 2 + vidaOriginal/8 puntos y no hay bono
- * por superar una oleada: el dinero es escaso, alcanza para más o menos una
- * compra por oleada.
+ * Economía: eliminar un enemigo da 2 + vidaOriginal/3 puntos y no hay bono
+ * por superar una oleada. Estas constantes mantienen, con las tres rutas, la
+ * dificultad que medían los bots con un solo camino (tests/balance.test.js).
  *
  * Introducción gradual: la oleada 1 solo trae enemigos DEBIL, los NORMAL
  * aparecen desde la oleada 2, los FUERTE desde la 3 y los ELITE (jefes,
@@ -29,7 +29,7 @@ export class GestorOleadas {
   static OLEADA_INICIO_FUERTES = 3;
   static OLEADA_INICIO_ELITES = 5;
   static PUNTOS_BASE_ELIMINACION = 2;
-  static DIVISOR_VIDA_PUNTOS = 8;
+  static DIVISOR_VIDA_PUNTOS = 3;
 
   #mazo;
   #modoHardcore;
@@ -47,7 +47,7 @@ export class GestorOleadas {
   calcularCantidadEnemigos(numeroOleada) {
     // Hardcore trae menos enemigos por oleada, pero crecen más rápido y
     // uno solo que llegue al campo termina la partida.
-    const incremento = this.#modoHardcore ? 2 : 3;
+    const incremento = this.#modoHardcore ? 1 : 3;
     return 3 + incremento * (numeroOleada - 1);
   }
 

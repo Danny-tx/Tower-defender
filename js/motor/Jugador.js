@@ -3,10 +3,10 @@ export class Jugador {
   static VIDA_INICIAL = 100;
   static VIDA_MAXIMA = 150;
   // sin puntos iniciales no se podría comprar la primera defensa
-  static PUNTOS_INICIALES = 110;
+  static PUNTOS_INICIALES = 280; // con tres rutas hacen falta varias defensas desde el inicio
   // En Hardcore un solo enemigo que llegue termina la partida: se arranca con
   // más puntos para poder armar una defensa decente desde la oleada 1.
-  static PUNTOS_INICIALES_HARDCORE = 170;
+  static PUNTOS_INICIALES_HARDCORE = 350;
   static VIDA_POR_COMPRA = 15;
   static COSTO_BASE_VIDA = 15;
   static INCREMENTO_COSTO_VIDA = 10;
