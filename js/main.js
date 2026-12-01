@@ -395,7 +395,11 @@ $('btn-velocidad').addEventListener('click', () => {
   refrescar();
 });
 
-$('btn-salir').addEventListener('click', mostrarMenu);
+$('btn-salir').addEventListener('click', () => {
+  // si ya se perdió, la partida cuenta: se salta la animación y se guarda el resultado
+  if (partida && partida.finEn !== null) terminarPartida(partida.juego);
+  else mostrarMenu();
+});
 
 $('form-salon').addEventListener('submit', (ev) => {
   ev.preventDefault();

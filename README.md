@@ -57,7 +57,7 @@ Ficoa ──5──> Catedral ──5──> Reloj ──5──> UTA ──5─
 | Árbol binario de búsqueda (`ArbolABB`) | Salón de la Fama: alta, baja, mayor, menor, recorridos | Menú y fin de partida |
 | `Grafo` (multilista y matriz de adyacencia) | Mapa, rutas (caminos simples) y barricadas | Pestaña Mapa |
 
-Para la barricada se usa `eliminarArco`, después `existeCamino` hacia el campo y, si no hay camino, `insertarArco` lo restaura.
+Para la barricada se usa `eliminarArco`, después `existeCamino` hacia el campo y, si no hay camino, `insertarArco` lo restaura en la misma posición de la multilista. Al quitar la barricada el arco también vuelve a su lugar, así el grafo queda exactamente como estaba.
 
 El motor (`js/motor/`) y las estructuras no usan el DOM, así que se prueban desde Node.
 
