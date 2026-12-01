@@ -51,3 +51,8 @@ export const HITOS_CELDAS = Object.freeze({
   uta: /** @type {Celda} */ ([14, 5]),
   campo: /** @type {Celda} */ ([13, 9]),
 });
+
+/** Árboles de adorno; van en celdas libres para no tapar casillas ni ranuras. @type {readonly Celda[]} */
+export const ARBOLES = Object.freeze(/** @type {Celda[]} */ ([
+  [0, 0], [2, 0], [9, 0], [13, 0], [15, 1], [12, 1], [0, 8], [2, 9], [4, 10], [0, 10], [3, 7], [8, 6], [12, 2],
+]));

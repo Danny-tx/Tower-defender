@@ -1,6 +1,6 @@
 import { Cola } from '../estructuras/Cola.js';
 import { CALLES, Mapa, META } from '../motor/Mapa.js';
-import { CELDAS, COLS, FILAS, HITOS_CELDAS, RANURAS } from './Disposicion.js';
+import { ARBOLES, CELDAS, COLS, FILAS, HITOS_CELDAS, RANURAS } from './Disposicion.js';
 import { claveEnemigo, COLOR_MUNICION, sprite } from './Sprites.js';
 
 /** @typedef {import('../motor/Juego.js').Juego} Juego */
@@ -61,9 +61,6 @@ const MARCAS_RUTA = /** @type {[number, import('../motor/Mapa.js').Lugar, import
   [2, 'ficoa', 'montalvo'],
   [3, 'catedral', 'mercado'],
 ]);
-
-/** Árboles de adorno en celdas libres. @type {readonly (readonly [number, number])[]} */
-const ARBOLES = [[0, 0], [2, 0], [9, 0], [13, 0], [15, 1], [12, 1], [0, 8], [2, 9], [4, 10], [0, 10], [3, 7], [11, 8], [15, 3]];
 
 /** Efectos visuales activos (textos flotantes, banners, destellos). @type {Cola<Efecto>} */
 let efectos = new Cola();

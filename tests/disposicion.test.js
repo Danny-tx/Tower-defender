@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Mapa } from '../js/motor/Mapa.js';
-import { CELDAS, COLS, FILAS, HITOS_CELDAS, RANURAS } from '../js/ui/Disposicion.js';
+import { ARBOLES, CELDAS, COLS, FILAS, HITOS_CELDAS, RANURAS } from '../js/ui/Disposicion.js';
 
 const clave = ([c, f]) => `${c},${f}`;
 
@@ -32,5 +32,13 @@ test('cada ranura está junto a su casilla', () => {
   for (let id = 0; id < CELDAS.length; id++) {
     const d = Math.max(Math.abs(CELDAS[id][0] - RANURAS[id][0]), Math.abs(CELDAS[id][1] - RANURAS[id][1]));
     assert.ok(d <= 2, `ranura lejos de la casilla ${id}`);
+  }
+});
+
+test('los árboles de adorno no tapan casillas, ranuras ni lugares', () => {
+  const ocupadas = new Set([...CELDAS, ...RANURAS, ...Object.values(HITOS_CELDAS)].map(clave));
+  for (const celda of ARBOLES) {
+    assert.ok(celda[0] >= 0 && celda[0] < COLS && celda[1] >= 0 && celda[1] < FILAS, `fuera: ${celda}`);
+    assert.equal(ocupadas.has(clave(celda)), false, `árbol encima de ${celda}`);
   }
 });
