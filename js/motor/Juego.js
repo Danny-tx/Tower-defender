@@ -14,6 +14,8 @@ import { MazoEnemigos } from './MazoEnemigos.js';
 /** @typedef {import('./Mapa.js').Ruta} Ruta */
 /** @typedef {{ ruta: Ruta, enemigos: Cola<Enemigo> }} Carril una ruta con su Cola FIFO */
 /** @typedef {'PREPARACION' | 'COMBATE'} Fase */
+/** @typedef {{ origen: Lugar, destino: Lugar, casilla: number, costo: number }} Barricada una calle cerrada */
+/** @typedef {import('./Mapa.js').Lugar} Lugar */
 /** @typedef {import('./Municion.js').Municion} Municion */
 /** @typedef {import('./NivelMejora.js').RamaMejora} RamaMejora */
 
@@ -31,6 +33,9 @@ export const PORCENTAJE_REEMBOLSO_DEGRADAR = 0.5;
 // Cada defensa nueva cuesta un 10% más por cada defensa que ya está en la pila:
 // premia mejorar pocas defensas en lugar de llenar el camino.
 export const INCREMENTO_COSTO_POR_DEFENSA = 0.1;
+// Barricadas: cierran una calle durante una oleada
+export const COSTO_BARRICADA = 25;
+export const MAX_BARRICADAS = 2;
 
 /**
  * @param {TipoDefensa} tipo
@@ -65,6 +70,8 @@ export class Juego {
   #carriles = new Cola();
   /** @type {Cola<Enemigo>} oleada generada que todavía no sale de Ficoa */
   #pendiente;
+  /** @type {Cola<Barricada>} */
+  #barricadas = new Cola();
   /** @type {Fase} */
   #fase = 'PREPARACION';
   #turno = 0;
@@ -254,8 +261,84 @@ export class Juego {
   }
 
   // ------------------------------------------------------------------
+  // BARRICADAS
+  // ------------------------------------------------------------------
+
+  costoBarricada() {
+    return COSTO_BARRICADA;
+  }
+
+  maxBarricadas() {
+    return MAX_BARRICADAS;
+  }
+
+  /** @returns {Cola<Barricada>} */
+  getBarricadas() {
+    return this.#barricadas;
+  }
+
+  /**
+   * @param {number} idCasilla cualquier casilla intermedia de la calle
+   * @returns {Barricada | null} la barricada que cierra la calle de esa casilla
+   */
+  getBarricadaEn(idCasilla) {
+    const calle = this.mapa.getCasilla(idCasilla)?.calle;
+    if (!calle) return null;
+    for (const b of this.#barricadas) if (b.origen === calle.origen && b.destino === calle.destino) return b;
+    return null;
+  }
+
+  /**
+   * Cierra la calle de la casilla (Grafo.eliminarArco). Si el campo quedara sin
+   * camino (Grafo.existeCamino), el arco se restaura y no se cobra.
+   * @param {number} idCasilla
+   * @returns {Resultado}
+   */
+  ponerBarricada(idCasilla) {
+    if (this.#fase !== 'PREPARACION') return fallo('Las barricadas solo se ponen entre oleadas.');
+    const calle = this.mapa.getCasilla(idCasilla)?.calle;
+    if (!calle) return fallo('La barricada va en una casilla intermedia de una calle, no sobre un lugar.');
+    if (this.getBarricadaEn(idCasilla) !== null) return fallo('Esa calle ya tiene una barricada.');
+    if (this.#barricadas.getTamanio() >= this.maxBarricadas()) {
+      return fallo(`Solo puedes tener ${this.maxBarricadas()} barricadas.`);
+    }
+    const costo = this.costoBarricada();
+    if (this.jugador.getPuntos() < costo) return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
+    if (!this.mapa.cerrarCalle(calle.origen, calle.destino)) {
+      return fallo('No se puede: los enemigos deben tener al menos un camino al campo.');
+    }
+    this.jugador.gastarPuntos(costo);
+    this.#barricadas.encolar({ origen: calle.origen, destino: calle.destino, casilla: idCasilla, costo });
+    return exito(`Barricada puesta ${this.mapa.describirUbicacion(idCasilla)}.`);
+  }
+
+  /**
+   * Quitarla durante la preparación devuelve lo que se pagó.
+   * @param {number} idCasilla
+   * @returns {Resultado}
+   */
+  quitarBarricada(idCasilla) {
+    if (this.#fase !== 'PREPARACION') return fallo('Las barricadas no se pueden quitar durante el combate.');
+    const barricada = this.getBarricadaEn(idCasilla);
+    if (barricada === null) return fallo('Esa calle no tiene barricada.');
+    this.#barricadas.extraerCoincidencias((b) => b === barricada);
+    this.mapa.abrirCalle(barricada.origen, barricada.destino);
+    this.jugador.reembolsarPuntos(barricada.costo);
+    return exito(`Barricada retirada. Reembolso: +${barricada.costo} puntos.`);
+  }
+
+  // ------------------------------------------------------------------
   // RUTAS
   // ------------------------------------------------------------------
+
+  /**
+   * Ruta que tomaría hoy esa amenaza. No consume azar.
+   * @param {Amenaza} amenaza
+   * @returns {Ruta | null} null para el clima, que elige al azar
+   */
+  getRutaPrevista(amenaza) {
+    return amenaza === 'CLIMA' ? null : this.elegirRuta(amenaza);
+  }
 
   /**
    * Peligro de una ruta: por cada casilla, cuántas defensas la cubren.
@@ -394,6 +477,11 @@ export class Juego {
     this.jugador.avanzarOleada();
     this.#oleadaSuperada = true;
     this.#fase = 'PREPARACION';
+    // las barricadas duran una oleada
+    while (!this.#barricadas.estaVacia()) {
+      const { origen, destino } = this.#barricadas.desencolar();
+      this.mapa.abrirCalle(origen, destino);
+    }
     this.#registro.encolar(
       `¡Oleada ${this.jugador.getOleadaActual() - 1} superada! Preparando oleada ${this.jugador.getOleadaActual()}...`,
     );

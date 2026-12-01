@@ -11,7 +11,7 @@ import { claveEnemigo, rutaSprite } from './Sprites.js';
 /** @typedef {import('../motor/NivelMejora.js').NivelMejora} NivelMejora */
 /** @typedef {import('../estructuras/Cola.js').Cola<Municion>} ColaMunicion */
 /** @typedef {import('../estructuras/NodoArbol.js').NodoArbol<NivelMejora>} NodoNivel */
-/** @typedef {'normal' | 'colocar' | 'mover'} ModoInteraccion */
+/** @typedef {'normal' | 'colocar' | 'mover' | 'barricada'} ModoInteraccion */
 
 /**
  * @typedef {object} EstadoPaneles
@@ -107,11 +107,13 @@ export function htmlAcciones(e) {
       </span></button>`;
   }
   h += '</div>';
-  if (e.modo !== 'normal') {
+  if (e.modo === 'colocar' || e.modo === 'mover') {
     const texto = e.modo === 'colocar' ? 'Toca una casilla del camino para colocarla.' : 'Toca la casilla a la que quieres mover el tope.';
     h += `<p class="aviso">${texto}<button class="btn-chico" data-accion="cancelar">Cancelar</button></p>`;
   }
   h += '</section>';
+
+  h += htmlBarricadas(e);
 
   h += '<section class="caja"><h2>Defensa seleccionada</h2>';
   const d = e.seleccion;
@@ -173,6 +175,29 @@ export function htmlAcciones(e) {
       ${img('icono-vida')}<span>Curar los Guaytambos (+15)<small>${lleno ? 'salud al máximo' : costo + ' flores (sube 10 cada compra)'}</small></span></button></section>`;
   }
   return h;
+}
+
+/** @param {EstadoPaneles} e botón de barricada y rutas previstas */
+function htmlBarricadas(e) {
+  const j = e.juego;
+  const preparando = j.getFase() === 'PREPARACION';
+  const usadas = j.getBarricadas().getTamanio();
+  const activo = e.modo === 'barricada' ? ' activo' : '';
+  let h = `<section class="caja"><h2>Barricadas <span class="etiqueta">quitan un arco del grafo por una oleada</span></h2>
+    <button class="btn-barricada${activo}" data-accion="barricada" ${desactivar(!preparando)}>Poner o quitar barricada<small>${j.costoBarricada()} flores · usadas ${usadas}/${j.maxBarricadas()}</small></button>`;
+  if (e.modo === 'barricada') {
+    h += '<p class="aviso">Toca una calle: si ya tiene barricada, se quita.<button class="btn-chico" data-accion="cancelar">Cancelar</button></p>';
+  }
+  if (!preparando) return h + '<p class="vacio">Se ponen entre oleadas.</p></section>';
+  /** @param {'PLAGA' | 'ANIMAL' | 'CLIMA'} amenaza @param {string} regla */
+  const fila = (amenaza, regla) => {
+    const ruta = j.getRutaPrevista(amenaza);
+    return `<li><b>${NOMBRES_AMENAZA[amenaza]}</b>: ${ruta ? 'ruta ' + ruta.numero : 'cualquier ruta'} <small>(${regla})</small></li>`;
+  };
+  return h + `<h3>Por dónde vendrán</h3><ul class="prevision">
+    ${fila('PLAGA', 'la abierta más corta')}
+    ${fila('ANIMAL', 'la abierta menos vigilada')}
+    ${fila('CLIMA', 'al azar, ignora barricadas')}</ul></section>`;
 }
 
 // ------------------------------------------------------------------ ESTRUCTURAS EN VIVO

@@ -148,6 +148,7 @@ export function limpiarEfectos() {
 export function dibujar(ctx, v) {
   if (fondo === null) fondo = pintarFondo();
   ctx.drawImage(fondo, 0, 0, ANCHO, ALTO);
+  dibujarBarricadas(ctx, v);
   dibujarResaltados(ctx, v);
   dibujarDefensas(ctx, v);
   dibujarMarcasRuta(ctx);
@@ -327,6 +328,27 @@ function pintarPuesto(ctx, x, y) {
   for (let k = 0; k < 6; k++) rect(ctx, k % 2 ? '#fff8e8' : '#d9366f', x + 4 + k * 4, y + 4, 4, 8);
   rect(ctx, '#8a6038', x + 4, y + 20, 24, 7);
   for (let k = 0; k < 5; k++) rect(ctx, k % 2 ? '#f08a5d' : '#8fd16f', x + 6 + k * 4, y + 17, 3, 3);
+}
+
+// ------------------------------------------------------------------ barricadas
+
+/**
+ * Valla de madera a rayas sobre la casilla donde se cerró la calle.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Vista} v
+ */
+function dibujarBarricadas(ctx, v) {
+  for (const b of v.juego.getBarricadas()) {
+    const x = CELDAS[b.casilla][0] * C;
+    const y = CELDAS[b.casilla][1] * C;
+    rect(ctx, 'rgba(0,0,0,0.28)', x + 4, y + 24, 24, 3);
+    rect(ctx, '#3d2a1c', x + 6, y + 8, 3, 18);
+    rect(ctx, '#3d2a1c', x + 23, y + 8, 3, 18);
+    for (const alto of [10, 18]) {
+      rect(ctx, '#1b1210', x + 3, y + alto - 1, 26, 7);
+      for (let k = 0; k < 6; k++) rect(ctx, k % 2 ? '#fff8e8' : '#e84a4a', x + 4 + k * 4, y + alto, 4, 5);
+    }
+  }
 }
 
 // ------------------------------------------------------------------ resaltados
@@ -612,8 +634,9 @@ function dibujarEfectos(ctx, ahora) {
 function dibujarAvisos(ctx, v) {
   if (!v.pausa) return;
   const inicio = v.juego.getTurno() === 0;
-  const titulo = inicio ? '¡PREPARA TUS DEFENSAS!' : 'EN PAUSA';
-  const sub = inicio ? 'Elige una defensa y toca el camino' : 'Pulsa Jugar para continuar';
+  const preparando = v.juego.getFase() === 'PREPARACION';
+  const titulo = inicio ? '¡PREPARA TUS DEFENSAS!' : preparando ? 'PREPARA LA OLEADA' : 'EN PAUSA';
+  const sub = inicio ? 'Elige una defensa y toca el camino' : preparando ? 'Barricadas, defensas y luego Jugar' : 'Pulsa Jugar para continuar';
   const y = 16;
   rect(ctx, 'rgba(27, 18, 16, 0.78)', 0, y - 12, ANCHO, 26);
   textoPixel(ctx, titulo, ANCHO / 2, y - 3, 8, '#fff3a0');

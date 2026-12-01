@@ -160,6 +160,11 @@ function bucle(ahora) {
       partida.acumulado = 0;
       partida.juego.avanzarTurno();
       registrarEfectos(partida.juego, ahora);
+      if (partida.juego.huboOleadaNueva()) {
+        // fase de preparación: el juego espera a que se pulse Jugar
+        partida.pausa = true;
+        avisar('¡Oleada superada! Pon barricadas y defensas, y pulsa ▶ Jugar.', true);
+      }
       if (partida.juego.terminado()) {
         partida.finEn = ahora + MS_ANTES_DEL_FIN;
         partida.modo = 'normal';
@@ -200,6 +205,10 @@ function manejarAccion(accion, arg) {
       partida.tipoAColocar = TipoDefensa.values().find((t) => t.clave === arg) ?? null;
       partida.modo = 'colocar';
       avisar('Toca una casilla del camino. En azul verás su alcance.', true);
+      break;
+    case 'barricada':
+      partida.modo = 'barricada';
+      avisar('Toca una calle para cerrarla. Si ya tiene barricada, se quita.', true);
       break;
     case 'cancelar':
       partida.modo = 'normal';
@@ -262,6 +271,7 @@ for (const boton of document.querySelectorAll('[data-modo]')) {
 $('btn-pausa').addEventListener('click', () => {
   if (!partida || partida.finEn !== null) return;
   partida.pausa = !partida.pausa;
+  if (!partida.pausa && partida.modo === 'barricada') partida.modo = 'normal';
   refrescar();
 });
 
@@ -284,6 +294,11 @@ lienzo.addEventListener('click', (ev) => {
     const r = j.colocarDefensa(partida.tipoAColocar, casilla);
     if (r.ok) seleccionar(partida, j.defensas.verTope());
     return aplicar(r);
+  }
+  if (partida.modo === 'barricada') {
+    partida.modo = 'normal';
+    partida.casillaResaltada = null;
+    return aplicar(j.getBarricadaEn(casilla) ? j.quitarBarricada(casilla) : j.ponerBarricada(casilla));
   }
   if (partida.modo === 'mover') {
     partida.modo = 'normal';

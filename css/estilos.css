@@ -886,6 +886,25 @@ canvas.colocando {
   background: #e3f5ff;
 }
 
+.btn-barricada {
+  width: 100%;
+}
+
+.btn-barricada.activo {
+  background: #fff3a0;
+  outline: 3px solid var(--flor);
+}
+
+.prevision {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 17px;
+}
+
+.prevision small {
+  color: var(--suave);
+}
+
 .ubicacion {
   margin: 4px 0 8px;
   font-size: 15px;
