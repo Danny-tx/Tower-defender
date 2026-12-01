@@ -22,6 +22,7 @@ import { MazoEnemigos } from './MazoEnemigos.js';
 export const PORCENTAJE_MEJORA_NIVEL_2 = 0.35;
 export const PORCENTAJE_ELEGIR_RAMA = 0.55;
 export const PORCENTAJE_MEJORA_NIVEL_4 = 0.75;
+export const PORCENTAJE_REEMBOLSO_DEGRADAR = 0.5;
 // Cada defensa nueva cuesta un 10% más por cada defensa que ya está en la pila:
 // premia mejorar pocas defensas en lugar de llenar el camino.
 export const INCREMENTO_COSTO_POR_DEFENSA = 0.1;
@@ -33,6 +34,17 @@ export const INCREMENTO_COSTO_POR_DEFENSA = 0.1;
  */
 function costoConDefensasEnPila(tipo, defensasEnPila) {
   return Math.round(tipo.getCosto() * (1 + INCREMENTO_COSTO_POR_DEFENSA * defensasEnPila));
+}
+
+/**
+ * Costo de llegar a un nivel (2, 3 o 4) del árbol de mejoras.
+ * @param {TipoDefensa} tipo
+ * @param {number} nivel
+ * @returns {number}
+ */
+function costoDeNivel(tipo, nivel) {
+  const porcentaje = nivel === 2 ? PORCENTAJE_MEJORA_NIVEL_2 : nivel === 3 ? PORCENTAJE_ELEGIR_RAMA : PORCENTAJE_MEJORA_NIVEL_4;
+  return Math.round(tipo.getCosto() * porcentaje);
 }
 
 // Hitos de Ambato sobre el camino de 20 pasos: uno cada 5 pasos (0, 5, 10, 15, 20)
@@ -116,9 +128,17 @@ export class Juego {
    * @returns {number}
    */
   costoMejora(d) {
-    const nivel = d.getNivelActual().getNumeroNivel();
-    const porcentaje = nivel === 1 ? PORCENTAJE_MEJORA_NIVEL_2 : nivel === 2 ? PORCENTAJE_ELEGIR_RAMA : PORCENTAJE_MEJORA_NIVEL_4;
-    return Math.round(d.getTipo().getCosto() * porcentaje);
+    return costoDeNivel(d.getTipo(), d.getNivelActual().getNumeroNivel() + 1);
+  }
+
+  /**
+   * Flores que devuelve degradar: la mitad de lo que cuesta el nivel actual.
+   * @param {Defensa} d
+   * @returns {number}
+   */
+  reembolsoDegradar(d) {
+    if (!d.puedeDegradar()) return 0;
+    return Math.round(costoDeNivel(d.getTipo(), d.getNivelActual().getNumeroNivel()) * PORCENTAJE_REEMBOLSO_DEGRADAR);
   }
 
   /**
@@ -195,17 +215,16 @@ export class Juego {
   }
 
   /**
-   * Retrocede un nivel (ListaDoble.anterior). No devuelve puntos.
+   * Degrada un nivel (sube al padre en el árbol) y devuelve parte del costo.
    * @param {Defensa} d
    * @returns {Resultado}
    */
   desmejorar(d) {
-    try {
-      d.retroceder();
-      return exito(`${d.getNombre()} volvió a: ${d.getNivelActual()}`);
-    } catch (e) {
-      return fallo(/** @type {Error} */ (e).message);
-    }
+    if (!d.puedeDegradar()) return fallo(`${d.getNombre()} ya está en su nivel mínimo.`);
+    const reembolso = this.reembolsoDegradar(d);
+    d.degradar();
+    this.jugador.reembolsarPuntos(reembolso);
+    return exito(`${d.getNombre()} volvió a: ${d.getNivelActual()}. Reembolso: +${reembolso} puntos.`);
   }
 
   /**

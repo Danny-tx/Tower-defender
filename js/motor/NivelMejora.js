@@ -1,6 +1,6 @@
 /** @typedef {'BASE' | 'RAPIDA' | 'DOBLE'} RamaMejora BASE = sin elegir, RAPIDA = más disparos, DOBLE = más daño */
 
-/** Un nivel dentro de la ListaDoble de mejoras de una defensa. */
+/** Un nivel dentro del árbol binario de mejoras de una defensa. */
 export class NivelMejora {
   #numeroNivel;
   #rama;

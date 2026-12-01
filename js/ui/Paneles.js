@@ -9,7 +9,7 @@ import { claveEnemigo, rutaSprite } from './Sprites.js';
 /** @typedef {import('../motor/Municion.js').Municion} Municion */
 /** @typedef {import('../motor/NivelMejora.js').NivelMejora} NivelMejora */
 /** @typedef {import('../estructuras/Cola.js').Cola<Municion>} ColaMunicion */
-/** @typedef {import('../estructuras/NodoDoble.js').NodoDoble<NivelMejora>} NodoNivel */
+/** @typedef {import('../estructuras/NodoArbol.js').NodoArbol<NivelMejora>} NodoNivel */
 /** @typedef {'normal' | 'colocar' | 'mover'} ModoInteraccion */
 
 /**
@@ -136,13 +136,13 @@ export function htmlAcciones(e) {
       h += `<button class="btn-principal" data-accion="rama" data-arg="RAPIDA" ${sinPuntos}>Rama rápida<small>${costoRama} flores · +disparos</small></button>
         <button class="btn-principal" data-accion="rama" data-arg="DOBLE" ${sinPuntos}>Rama doble<small>${costoRama} flores · +daño</small></button>`;
     } else {
-      const maximo = d.getNodoActual().siguiente === null;
+      const maximo = !d.puedeMejorar();
       const costoMejora = j.costoMejora(d);
       h += `<button class="btn-principal" data-accion="mejorar" ${desactivar(maximo || puntos < costoMejora)}>${
         maximo ? 'Nivel máximo' : `Mejorar<small>${costoMejora} flores</small>`
       }</button>`;
     }
-    h += `<button data-accion="desmejorar" ${desactivar(d.getNodoActual().anterior === null)}>Desmejorar<small>sin reembolso</small></button></div>`;
+    h += `<button data-accion="desmejorar" ${desactivar(!d.puedeDegradar())}>Degradar<small>+${j.reembolsoDegradar(d)} flores</small></button></div>`;
 
     h += '<h3>Comprar munición <span class="etiqueta">arma el patrón</span></h3><div class="municiones">';
     for (const t of TipoMunicion.values()) {
@@ -210,11 +210,11 @@ export function htmlEstructuras(e) {
   }
   h += `${j.defensas.estaVacia() ? '<p class="vacio">[ vacía ]</p>' : ''}<div class="base">base</div></div></section>`;
 
-  // Cola circular de munición + ListaDoble de mejoras de la defensa seleccionada
+  // Cola circular de munición + árbol de mejoras de la defensa seleccionada
   const d = e.seleccion;
   h += `<section class="caja"><h2>Patrón de munición <span class="etiqueta">Cola circular</span></h2>
     ${d === null ? '<p class="vacio">Selecciona una defensa para ver su patrón.</p>' : htmlPatron(d)}</section>`;
-  h += `<section class="caja ancho"><h2>Árbol de mejoras <span class="etiqueta">Lista doble · ⇄ = anterior / siguiente</span></h2>
+  h += `<section class="caja ancho"><h2>Árbol de mejoras <span class="etiqueta">Árbol binario · bajar = mejorar · subir al padre = degradar</span></h2>
     ${d === null ? '<p class="vacio">Selecciona una defensa para ver su árbol.</p>' : htmlArbol(d)}</section>`;
   return h;
 }
@@ -269,31 +269,45 @@ function cajaNivel(nodo, d) {
 }
 
 /**
- * Recorre la lista doble de nodo en nodo con el puntero "siguiente".
- * @param {NodoNivel | null} inicio
+ * Niveles en línea mientras solo haya un camino (el hijo izquierdo).
+ * @param {NodoNivel} nodo
  * @param {Defensa} d
+ * @returns {string}
  */
-function cadenaNiveles(inicio, d) {
-  let h = '';
-  let nodo = inicio;
-  while (nodo !== null) {
-    if (nodo !== inicio) h += '<span class="enlace">⇄</span>';
-    h += cajaNivel(nodo, d);
-    nodo = nodo.siguiente;
-  }
-  return h;
+function cadenaNiveles(nodo, d) {
+  const caja = cajaNivel(nodo, d);
+  if (nodo.derecho !== null || nodo.izquierdo === null) return caja;
+  return caja + '<span class="enlace">—</span>' + cadenaNiveles(nodo.izquierdo, d);
+}
+
+/**
+ * Último nodo de la cadena: una hoja o el punto donde el árbol se bifurca.
+ * @param {NodoNivel} nodo
+ * @returns {NodoNivel}
+ */
+function finDeCadena(nodo) {
+  return nodo.derecho === null && nodo.izquierdo !== null ? finDeCadena(nodo.izquierdo) : nodo;
 }
 
 /** @param {Defensa} d */
 function htmlArbol(d) {
   const activa = d.getRamaActiva();
-  /** @param {import('../motor/NivelMejora.js').RamaMejora} rama */
-  const clase = (rama) => (activa === rama ? ' activa' : activa !== 'BASE' ? ' descartada' : '');
+  const bifurcacion = finDeCadena(d.getRaizMejoras());
+  /**
+   * @param {NodoNivel | null} nodo
+   * @param {import('../motor/NivelMejora.js').RamaMejora} rama
+   * @param {string} etiqueta
+   */
+  const filaRama = (nodo, rama, etiqueta) => {
+    if (nodo === null) return '';
+    const clase = activa === rama ? ' activa' : activa !== 'BASE' ? ' descartada' : '';
+    return `<div class="rama-fila${clase}"><span class="enlace">—</span><span class="etq">${etiqueta}</span>${cadenaNiveles(nodo, d)}</div>`;
+  };
   return `<div class="arbol">
-    <div class="rama-fila"><span class="etq">BASE</span>${cadenaNiveles(d.getProgresion().getCabeza(), d)}</div>
+    <div class="rama-fila"><span class="etq">BASE</span>${cadenaNiveles(d.getRaizMejoras(), d)}</div>
     <div class="bifurca">
-      <div class="rama-fila${clase('RAPIDA')}"><span class="enlace">⇄</span><span class="etq">RÁPIDA</span>${cadenaNiveles(d.getInicioRamaRapida(), d)}</div>
-      <div class="rama-fila${clase('DOBLE')}"><span class="enlace">⇄</span><span class="etq">DOBLE</span>${cadenaNiveles(d.getInicioRamaDoble(), d)}</div>
+      ${filaRama(bifurcacion.izquierdo, 'RAPIDA', 'IZQ · RÁPIDA')}
+      ${filaRama(bifurcacion.derecho, 'DOBLE', 'DER · DOBLE')}
     </div></div>`;
 }
 

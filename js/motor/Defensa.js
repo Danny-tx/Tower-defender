@@ -1,10 +1,10 @@
-import { ListaDoble } from '../estructuras/ListaDoble.js';
+import { NodoArbol } from '../estructuras/NodoArbol.js';
 import { InventarioMunicion } from './InventarioMunicion.js';
 import { Municion } from './Municion.js';
 import { NivelMejora } from './NivelMejora.js';
 import { TipoMunicion } from './TipoMunicion.js';
 
-/** @typedef {import('../estructuras/NodoDoble.js').NodoDoble<NivelMejora>} NodoNivel */
+/** @typedef {NodoArbol<NivelMejora>} NodoNivel */
 /** @typedef {import('./NivelMejora.js').RamaMejora} RamaMejora */
 /** @typedef {import('./TipoDefensa.js').TipoDefensa} TipoDefensa */
 
@@ -13,26 +13,23 @@ import { TipoMunicion } from './TipoMunicion.js';
  * Una sola clase para todos los tipos: nombre, daño, rango y descripción
  * se toman de TipoDefensa.
  *
- * La progresión de mejoras es una lista doblemente enlazada de NivelMejora:
+ * La progresión de mejoras es un árbol binario de NivelMejora:
  *
- *   [Nv1] <-> [Nv2] ──┬──> [Nv3 RÁPIDA] <-> [Nv4 RÁPIDA]
- *                     └──> [Nv3 DOBLE]  <-> [Nv4 DOBLE]
+ *   Nv1
+ *    └─izq─ Nv2
+ *            ├─izq─ Nv3 RÁPIDA ─izq─ Nv4 RÁPIDA
+ *            └─der─ Nv3 DOBLE  ─izq─ Nv4 DOBLE
  *
- * "progresion" contiene los niveles comunes (1 y 2). Cada rama es su propia
- * ListaDoble y su primer nodo apunta con "anterior" de vuelta al nivel 2.
- * Así "actual" navega solo con los punteros siguiente/anterior, y la rama
- * activa se sabe por el dato del propio nodo (NivelMejora.getRama()).
+ * Mejorar baja por el árbol y degradar sube con la referencia "padre". Cuando
+ * hay un solo camino es el hijo izquierdo; en Nv2 se elige izquierda (rápida)
+ * o derecha (doble).
  */
 export class Defensa {
   #tipo;
   #posicionEnCamino;
   #inventario = new InventarioMunicion();
-  /** @type {ListaDoble<NivelMejora>} niveles comunes 1 y 2 */
-  #progresion = new ListaDoble();
   /** @type {NodoNivel} */
-  #inicioRamaRapida;
-  /** @type {NodoNivel} */
-  #inicioRamaDoble;
+  #raiz;
   /** @type {NodoNivel} */
   #actual;
 
@@ -47,50 +44,25 @@ export class Defensa {
       this.#inventario.cargarPatron([new Municion(tipo.getMunicionInicial())], true);
     }
 
-    // ----- Construcción de la progresión de mejoras (ListaDoble) -----
-    const n1 = this.#progresion.agregarFinal(new NivelMejora(1, 'BASE', 1.0, 1, 'Nivel inicial'));
-    const n2 = this.#progresion.agregarFinal(new NivelMejora(2, 'BASE', 1.6, 1, 'Mejora base (+60% daño) - elige rama'));
-    this.#inicioRamaRapida = Defensa.#crearRama(n2,
-      new NivelMejora(3, 'RAPIDA', 1.5, 2, 'Rama rápida: 2 disparos/turno'),
-      new NivelMejora(4, 'RAPIDA', 1.8, 3, 'Rama rápida: 3 disparos/turno'));
-    this.#inicioRamaDoble = Defensa.#crearRama(n2,
-      new NivelMejora(3, 'DOBLE', 2.5, 1, 'Rama doble: proyectil doble'),
-      new NivelMejora(4, 'DOBLE', 3.5, 1, 'Rama doble: proyectil doble reforzado'));
-    this.#actual = n1; // toda defensa empieza en nivel 1
+    // ----- Construcción del árbol de mejoras -----
+    this.#raiz = new NodoArbol(new NivelMejora(1, 'BASE', 1.0, 1, 'Nivel inicial'));
+    const n2 = this.#raiz.ponerIzquierdo(new NivelMejora(2, 'BASE', 1.6, 1, 'Mejora base (+60% daño) - elige rama'));
+    n2.ponerIzquierdo(new NivelMejora(3, 'RAPIDA', 1.5, 2, 'Rama rápida: 2 disparos/turno'))
+      .ponerIzquierdo(new NivelMejora(4, 'RAPIDA', 1.8, 3, 'Rama rápida: 3 disparos/turno'));
+    n2.ponerDerecho(new NivelMejora(3, 'DOBLE', 2.5, 1, 'Rama doble: proyectil doble'))
+      .ponerIzquierdo(new NivelMejora(4, 'DOBLE', 3.5, 1, 'Rama doble: proyectil doble reforzado'));
+    this.#actual = this.#raiz; // toda defensa empieza en nivel 1
   }
 
-  /**
-   * Arma una rama como ListaDoble y enlaza su primer nodo de vuelta al nodo
-   * de bifurcación (nivel 2), para poder retroceder desde la rama.
-   * @param {NodoNivel} bifurcacion
-   * @param {NivelMejora} primero
-   * @param {NivelMejora} segundo
-   * @returns {NodoNivel}
-   */
-  static #crearRama(bifurcacion, primero, segundo) {
-    /** @type {ListaDoble<NivelMejora>} */
-    const rama = new ListaDoble();
-    rama.agregarFinal(primero);
-    rama.agregarFinal(segundo);
-    const cabeza = /** @type {NodoNivel} */ (rama.getCabeza());
-    cabeza.anterior = bifurcacion;
-    return cabeza;
-  }
-
-  /** @returns {boolean} true si "actual" es el nivel 2 base, donde se bifurcan las ramas */
-  #estaEnBifurcacion() {
-    return this.#actual === this.#progresion.getCola();
-  }
-
-  /** Avanza un nivel en la progresión de mejoras. */
+  /** Baja un nivel en el árbol de mejoras. */
   mejorar() {
-    if (this.#estaEnBifurcacion()) {
+    if (this.puedeElegirRama()) {
       throw new Error('Debes elegir una rama de mejora primero (elegirRama).');
     }
-    if (this.#actual.siguiente === null) {
+    if (this.#actual.izquierdo === null) {
       throw new Error(`${this.getNombre()} ya alcanzó el nivel máximo de su rama.`);
     }
-    this.#actual = this.#actual.siguiente;
+    this.#actual = this.#actual.izquierdo;
   }
 
   /**
@@ -98,33 +70,40 @@ export class Defensa {
    * @param {RamaMejora} rama
    */
   elegirRama(rama) {
-    if (!this.#estaEnBifurcacion()) {
+    if (!this.puedeElegirRama()) {
       throw new Error('Solo puedes elegir rama al llegar al nivel 2.');
     }
-    if (rama === 'RAPIDA') {
-      this.#actual = this.#inicioRamaRapida;
-    } else if (rama === 'DOBLE') {
-      this.#actual = this.#inicioRamaDoble;
-    } else {
+    if (rama !== 'RAPIDA' && rama !== 'DOBLE') {
       throw new Error('Rama inválida.');
     }
+    const hijo = rama === 'RAPIDA' ? this.#actual.izquierdo : this.#actual.derecho;
+    this.#actual = /** @type {NodoNivel} */ (hijo);
   }
 
   /**
-   * Retrocede un nivel (desmejora) con el puntero "anterior" de la lista doble.
-   * Desde el primer nivel de una rama se vuelve al nivel 2 base y la rama
-   * queda sin elegir (se puede escoger de nuevo).
+   * Sube un nivel con la referencia "padre". Al volver a la bifurcación la
+   * rama queda sin elegir (se puede escoger de nuevo).
    */
-  retroceder() {
-    if (this.#actual.anterior === null) {
+  degradar() {
+    if (this.#actual.padre === null) {
       throw new Error(`${this.getNombre()} ya está en su nivel mínimo.`);
     }
-    this.#actual = this.#actual.anterior;
+    this.#actual = this.#actual.padre;
   }
 
-  /** @returns {boolean} true si llegó al nivel 2 sin rama elegida */
+  /** @returns {boolean} true si el nodo actual tiene dos hijos (hay que elegir) */
   puedeElegirRama() {
-    return this.#estaEnBifurcacion();
+    return this.#actual.izquierdo !== null && this.#actual.derecho !== null;
+  }
+
+  /** @returns {boolean} true si hay un único nivel siguiente */
+  puedeMejorar() {
+    return !this.puedeElegirRama() && this.#actual.izquierdo !== null;
+  }
+
+  /** @returns {boolean} */
+  puedeDegradar() {
+    return this.#actual.padre !== null;
   }
 
   /** @returns {RamaMejora} rama elegida actualmente (BASE si todavía no se ha elegido) */
@@ -191,16 +170,8 @@ export class Defensa {
     return this.#actual;
   }
 
-  getProgresion() {
-    return this.#progresion;
-  }
-
-  getInicioRamaRapida() {
-    return this.#inicioRamaRapida;
-  }
-
-  getInicioRamaDoble() {
-    return this.#inicioRamaDoble;
+  getRaizMejoras() {
+    return this.#raiz;
   }
 
   toString() {

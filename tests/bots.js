@@ -20,7 +20,7 @@ function mejorPosicion(juego, tipo) {
   return posiciones().reduce((mejor, p) => (valor(p) > valor(mejor) ? p : mejor), 0);
 }
 
-const puedeMejorar = (d) => !d.puedeElegirRama() && d.getNodoActual().siguiente !== null;
+const puedeMejorar = (d) => d.puedeMejorar();
 
 /** Compra y mejora al azar mientras haya algo pagable. */
 function comprarAlAzar(juego) {
