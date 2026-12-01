@@ -2,13 +2,18 @@ import { Cola } from '../estructuras/Cola.js';
 import { ColaPrioridad } from '../estructuras/ColaPrioridad.js';
 import { Pila } from '../estructuras/Pila.js';
 import { Defensa } from './Defensa.js';
-import { TOTAL_PASOS_CAMINO } from './Enemigo.js';
+import { azarEntero } from './Azar.js';
 import { GestorOleadas } from './GestorOleadas.js';
 import { Jugador } from './Jugador.js';
+import { Mapa } from './Mapa.js';
 import { MazoEnemigos } from './MazoEnemigos.js';
 
 /** @typedef {import('./TipoDefensa.js').TipoDefensa} TipoDefensa */
 /** @typedef {import('./Enemigo.js').Enemigo} Enemigo */
+/** @typedef {import('./Enemigo.js').Amenaza} Amenaza */
+/** @typedef {import('./Mapa.js').Ruta} Ruta */
+/** @typedef {{ ruta: Ruta, enemigos: Cola<Enemigo> }} Carril una ruta con su Cola FIFO */
+/** @typedef {'PREPARACION' | 'COMBATE'} Fase */
 /** @typedef {import('./Municion.js').Municion} Municion */
 /** @typedef {import('./NivelMejora.js').RamaMejora} RamaMejora */
 
@@ -47,22 +52,6 @@ function costoDeNivel(tipo, nivel) {
   return Math.round(tipo.getCosto() * porcentaje);
 }
 
-// Hitos de Ambato sobre el camino de 20 pasos: uno cada 5 pasos (0, 5, 10, 15, 20)
-export const PASOS_ENTRE_HITOS = 5;
-export const HITOS = Object.freeze(['Ficoa', 'Catedral', 'Reloj de Ambato', 'UTA', 'Campo de Guaytambos']);
-
-/**
- * Describe una posición del camino según los hitos de Ambato (ej. "entre Catedral y Reloj de Ambato").
- * @param {number} posicion
- * @returns {string}
- */
-export function describirUbicacion(posicion) {
-  const pos = Math.max(0, Math.min(posicion, TOTAL_PASOS_CAMINO));
-  const tramo = Math.trunc(pos / PASOS_ENTRE_HITOS);
-  if (pos % PASOS_ENTRE_HITOS === 0) return 'en ' + HITOS[tramo];
-  return 'entre ' + HITOS[tramo] + ' y ' + HITOS[tramo + 1];
-}
-
 /**
  * Motor del juego, sin dependencias del DOM. Cada llamada a avanzarTurno()
  * equivale a la opción "Avanzar turno" del game loop de la Fase 1.
@@ -70,9 +59,14 @@ export function describirUbicacion(posicion) {
 export class Juego {
   /** @type {Pila<Defensa>} */
   defensas = new Pila();
+  mapa = new Mapa();
   #gestorOleadas;
-  /** @type {Cola<Enemigo>} */
-  #colaActual;
+  /** @type {Cola<Carril>} */
+  #carriles = new Cola();
+  /** @type {Cola<Enemigo>} oleada generada que todavía no sale de Ficoa */
+  #pendiente;
+  /** @type {Fase} */
+  #fase = 'PREPARACION';
   #turno = 0;
 
   // Lo ocurrido en el último turno (bitácora y animación)
@@ -90,7 +84,8 @@ export class Juego {
   constructor(hardcore) {
     this.jugador = new Jugador(hardcore);
     this.#gestorOleadas = new GestorOleadas(new MazoEnemigos(), hardcore);
-    this.#colaActual = this.#gestorOleadas.generarOleada(this.jugador.getOleadaActual());
+    for (const ruta of this.mapa.getRutas()) this.#carriles.encolar({ ruta, enemigos: new Cola() });
+    this.#pendiente = this.#gestorOleadas.generarOleada(this.jugador.getOleadaActual());
   }
 
   // ------------------------------------------------------------------
@@ -99,17 +94,18 @@ export class Juego {
 
   /**
    * @param {TipoDefensa} tipo
-   * @param {number} posicion
+   * @param {number} casilla
    * @returns {Resultado}
    */
-  colocarDefensa(tipo, posicion) {
+  colocarDefensa(tipo, casilla) {
+    if (this.mapa.getCasilla(casilla) === null) return fallo('Esa casilla no es parte del camino.');
     const costo = this.costoColocar(tipo);
     if (!this.jugador.gastarPuntos(costo)) {
       return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
     }
-    const nueva = new Defensa(tipo, posicion);
+    const nueva = new Defensa(tipo, casilla);
     this.defensas.apilar(nueva);
-    return exito(`${nueva.getNombre()} colocado(a) en la posición ${posicion} (${describirUbicacion(posicion)}).`);
+    return exito(`${nueva.getNombre()} colocado(a) ${this.mapa.describirUbicacion(casilla)}.`);
   }
 
   /**
@@ -153,14 +149,15 @@ export class Juego {
 
   /**
    * Solo se puede mover el tope de la Pila.
-   * @param {number} nuevaPos
+   * @param {number} casilla
    * @returns {Resultado}
    */
-  moverTope(nuevaPos) {
+  moverTope(casilla) {
     if (this.defensas.estaVacia()) return fallo('No hay defensas colocadas.');
+    if (this.mapa.getCasilla(casilla) === null) return fallo('Esa casilla no es parte del camino.');
     const tope = this.defensas.verTope();
-    tope.setPosicionEnCamino(nuevaPos);
-    return exito(`${tope.getNombre()} se movió a la posición ${nuevaPos} (${describirUbicacion(nuevaPos)}).`);
+    tope.setCasilla(casilla);
+    return exito(`${tope.getNombre()} se movió: ahora está ${this.mapa.describirUbicacion(casilla)}.`);
   }
 
   /**
@@ -257,6 +254,64 @@ export class Juego {
   }
 
   // ------------------------------------------------------------------
+  // RUTAS
+  // ------------------------------------------------------------------
+
+  /**
+   * Peligro de una ruta: por cada casilla, cuántas defensas la cubren.
+   * @param {Ruta} ruta
+   * @returns {number}
+   */
+  peligroDe(ruta) {
+    let peligro = 0;
+    for (const casilla of ruta.casillas) {
+      for (const d of this.defensas) {
+        if (this.mapa.cubre(d.getCasilla(), d.getRango(), casilla.id)) peligro++;
+      }
+    }
+    return peligro;
+  }
+
+  /**
+   * Plaga: la ruta abierta más corta. Animal: la abierta menos peligrosa (en
+   * empate, la más corta). Clima: cualquiera al azar, ignora las barricadas.
+   * En empate total gana la de menor número.
+   * @param {Amenaza} amenaza
+   * @returns {Ruta}
+   */
+  elegirRuta(amenaza) {
+    if (amenaza === 'CLIMA') {
+      let saltar = azarEntero(this.mapa.getRutas().getTamanio());
+      for (const ruta of this.mapa.getRutas()) if (saltar-- === 0) return ruta;
+    }
+    /** @type {Ruta | null} */
+    let mejor = null;
+    let mejorPeligro = 0;
+    for (const ruta of this.mapa.getRutasAbiertas()) {
+      const peligro = amenaza === 'ANIMAL' ? this.peligroDe(ruta) : 0;
+      if (mejor === null || peligro < mejorPeligro || (peligro === mejorPeligro && ruta.pasos < mejor.pasos)) {
+        mejor = ruta;
+        mejorPeligro = peligro;
+      }
+    }
+    return /** @type {Ruta} */ (mejor); // el mapa garantiza al menos una abierta
+  }
+
+  /**
+   * Casillas que cubriría una defensa de ese tipo, contadas una vez por ruta.
+   * @param {TipoDefensa} tipo
+   * @param {number} casilla
+   * @returns {number}
+   */
+  puntajeCobertura(tipo, casilla) {
+    let total = 0;
+    for (const ruta of this.mapa.getRutas()) {
+      for (const c of ruta.casillas) if (this.mapa.cubre(casilla, tipo.getRango(), c.id)) total++;
+    }
+    return total;
+  }
+
+  // ------------------------------------------------------------------
   // LÓGICA DE TURNO (GAME LOOP)
   // ------------------------------------------------------------------
 
@@ -268,32 +323,37 @@ export class Juego {
     this.#bajas = new Cola();
     this.#llegadas = new Cola();
     this.#oleadaSuperada = false;
+    if (this.#fase === 'PREPARACION') this.#iniciarOleada();
 
-    // 1) Avanzar de frente a fin; cada uno se limita a la posición del de adelante
-    //    para no "adelantarlo" (invariante de la Cola FIFO)
-    let limite = Number.MAX_SAFE_INTEGER;
-    for (const e of this.#colaActual) {
-      e.avanzar(limite);
-      limite = e.getPosicion();
-    }
-
-    // 2) Los que llegaron al final (siempre salen por el frente)
-    while (!this.#colaActual.estaVacia() && this.#colaActual.verFrente().getPosicion() >= TOTAL_PASOS_CAMINO) {
-      const llego = this.#colaActual.desencolar();
-      this.#llegadas.encolar({ enemigo: llego, danio: llego.getDanioAlLlegar() });
-      this.#registro.encolar(`¡${llego.getNombre()} llegó al Campo de Guaytambos! Daño al cultivo: ${llego.getDanioAlLlegar()}`);
-      this.jugador.recibirDanio(llego.getDanioAlLlegar());
-      if (!this.jugador.estaVivo()) {
-        this.#registro.encolar('¡Los Guaytambos se perdieron!');
-        return;
+    // 1) En cada ruta, avanzar de frente a fin; cada uno se limita a la posición
+    //    del de adelante para no "adelantarlo" (invariante de la Cola FIFO)
+    for (const { enemigos } of this.#carriles) {
+      let limite = Number.MAX_SAFE_INTEGER;
+      for (const e of enemigos) {
+        e.avanzar(limite);
+        limite = e.getPosicion();
       }
     }
 
-    // 3) Cada defensa dispara a su objetivo de mayor prioridad dentro de rango
+    // 2) Los que llegaron al final (siempre salen por el frente de su cola)
+    for (const { ruta, enemigos } of this.#carriles) {
+      while (!enemigos.estaVacia() && enemigos.verFrente().getPosicion() >= ruta.pasos) {
+        const llego = enemigos.desencolar();
+        this.#llegadas.encolar({ enemigo: llego, danio: llego.getDanioAlLlegar() });
+        this.#registro.encolar(`¡${llego.getNombre()} llegó al Campo de Guaytambos por la ruta ${ruta.numero}! Daño al cultivo: ${llego.getDanioAlLlegar()}`);
+        this.jugador.recibirDanio(llego.getDanioAlLlegar());
+        if (!this.jugador.estaVivo()) {
+          this.#registro.encolar('¡Los Guaytambos se perdieron!');
+          return;
+        }
+      }
+    }
+
+    // 3) Cada defensa dispara a su objetivo de mayor prioridad dentro de su cobertura
     for (const d of this.defensas) {
       for (let disparo = 0; disparo < d.getDisparosPorTurno(); disparo++) {
         const objetivo = this.#buscarObjetivoPrioritario(d);
-        if (objetivo === null) break; // no hay más enemigos en rango para esta defensa
+        if (objetivo === null) break; // no hay más enemigos al alcance de esta defensa
         const bala = d.getInventario().siguienteDisparo();
         const murio = bala.aplicarEfecto(objetivo, d.getDanioCalculado());
         this.#disparos.encolar({ defensa: d, objetivo, municion: bala, murio });
@@ -304,44 +364,60 @@ export class Juego {
       }
     }
 
-    // 4) Quitar muertos (sin desordenar la Cola) y otorgar puntos
-    const muertos = this.#colaActual.extraerCoincidencias((e) => e.getVidaActual() <= 0);
-    for (const m of muertos) {
-      const puntosGanados = this.#gestorOleadas.calcularPuntosPorEliminacion(m, this.jugador.getOleadaActual());
-      this.jugador.ganarPuntos(puntosGanados);
-      this.jugador.registrarEliminacion();
-      this.#bajas.encolar({ enemigo: m, puntos: puntosGanados });
-      this.#registro.encolar(`${m.getNombre()} eliminado. +${puntosGanados} puntos.`);
+    // 4) Quitar muertos (sin desordenar las colas) y otorgar puntos
+    for (const { enemigos } of this.#carriles) {
+      for (const m of enemigos.extraerCoincidencias((e) => e.getVidaActual() <= 0)) {
+        const puntosGanados = this.#gestorOleadas.calcularPuntosPorEliminacion(m, this.jugador.getOleadaActual());
+        this.jugador.ganarPuntos(puntosGanados);
+        this.jugador.registrarEliminacion();
+        this.#bajas.encolar({ enemigo: m, puntos: puntosGanados });
+        this.#registro.encolar(`${m.getNombre()} eliminado. +${puntosGanados} puntos.`);
+      }
     }
 
-    // 5) Si la oleada terminó, generar la siguiente
-    if (this.#colaActual.estaVacia()) {
-      this.jugador.avanzarOleada();
-      this.#oleadaSuperada = true;
-      this.#registro.encolar(
-        `¡Oleada ${this.jugador.getOleadaActual() - 1} superada! Preparando oleada ${this.jugador.getOleadaActual()}...`,
-      );
-      this.#colaActual = this.#gestorOleadas.generarOleada(this.jugador.getOleadaActual());
+    // 5) Si la oleada terminó, preparar la siguiente
+    if (this.getEnemigos().next().done) this.#superarOleada();
+  }
+
+  /** Cada enemigo de la oleada elige ruta y entra en su cola, en orden. */
+  #iniciarOleada() {
+    while (!this.#pendiente.estaVacia()) {
+      const enemigo = this.#pendiente.desencolar();
+      const ruta = this.elegirRuta(enemigo.getAmenaza());
+      enemigo.setRuta(ruta);
+      this.getColaDeRuta(ruta).encolar(enemigo);
     }
+    this.#fase = 'COMBATE';
+  }
+
+  #superarOleada() {
+    this.jugador.avanzarOleada();
+    this.#oleadaSuperada = true;
+    this.#fase = 'PREPARACION';
+    this.#registro.encolar(
+      `¡Oleada ${this.jugador.getOleadaActual() - 1} superada! Preparando oleada ${this.jugador.getOleadaActual()}...`,
+    );
+    this.#pendiente = this.#gestorOleadas.generarOleada(this.jugador.getOleadaActual());
   }
 
   /**
-   * ColaPrioridad: el enemigo vivo en rango con más progreso.
+   * ColaPrioridad: el enemigo vivo al alcance al que le faltan menos pasos.
    * @param {Defensa} d
    * @returns {Enemigo | null}
    */
   #buscarObjetivoPrioritario(d) {
     /** @type {ColaPrioridad<Enemigo>} */
-    const cp = new ColaPrioridad((a, b) => a.getPosicion() - b.getPosicion());
-    for (const e of this.#colaActual) {
+    const cp = new ColaPrioridad((a, b) => b.getPasosRestantes() - a.getPasosRestantes());
+    for (const e of this.getEnemigos()) {
       if (e.getVidaActual() <= 0) continue;
-      if (Math.abs(e.getPosicion() - d.getPosicionEnCamino()) <= d.getRango()) cp.insertar(e);
+      const casilla = /** @type {Ruta} */ (e.getRuta()).casillaEn(e.getPosicion());
+      if (this.mapa.cubre(d.getCasilla(), d.getRango(), casilla.id)) cp.insertar(e);
     }
     return cp.estaVacia() ? null : cp.extraerMax();
   }
 
   /**
-   * Daño de área a los enemigos inmediatamente detrás del objetivo en la Cola.
+   * Daño de área a los enemigos inmediatamente detrás del objetivo en su Cola.
    * @param {Defensa} d
    * @param {Enemigo} objetivo
    * @param {Municion} municion
@@ -350,7 +426,7 @@ export class Juego {
     const danioArea = Math.round(d.getDanioCalculado() * municion.getPorcentajeDanioArea());
     let encontrado = false;
     let alcanzados = 0;
-    for (const vecino of this.#colaActual) {
+    for (const vecino of this.getColaDeRuta(/** @type {Ruta} */ (objetivo.getRuta()))) {
       if (!encontrado) {
         encontrado = vecino === objetivo;
         continue;
@@ -367,8 +443,28 @@ export class Juego {
   // CONSULTAS PARA LA GUI
   // ------------------------------------------------------------------
 
-  getColaEnemigos() {
-    return this.#colaActual;
+  /** @returns {Fase} */
+  getFase() {
+    return this.#fase;
+  }
+
+  /** @returns {Cola<Enemigo>} vacía durante el combate */
+  getOleadaPendiente() {
+    return this.#pendiente;
+  }
+
+  /**
+   * @param {Ruta} ruta
+   * @returns {Cola<Enemigo>}
+   */
+  getColaDeRuta(ruta) {
+    for (const carril of this.#carriles) if (carril.ruta === ruta) return carril.enemigos;
+    throw new Error('La ruta no pertenece a este mapa.');
+  }
+
+  /** @returns {Generator<Enemigo>} enemigos en el mapa, cola por cola */
+  *getEnemigos() {
+    for (const { enemigos } of this.#carriles) yield* enemigos;
   }
 
   getRegistro() {

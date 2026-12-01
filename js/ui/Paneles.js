@@ -1,4 +1,4 @@
-import { describirUbicacion } from '../motor/Juego.js';
+import { NOMBRES_LUGAR } from '../motor/Mapa.js';
 import { Jugador } from '../motor/Jugador.js';
 import { TipoDefensa } from '../motor/TipoDefensa.js';
 import { TipoMunicion } from '../motor/TipoMunicion.js';
@@ -7,6 +7,7 @@ import { claveEnemigo, rutaSprite } from './Sprites.js';
 /** @typedef {import('../motor/Juego.js').Juego} Juego */
 /** @typedef {import('../motor/Defensa.js').Defensa} Defensa */
 /** @typedef {import('../motor/Municion.js').Municion} Municion */
+/** @typedef {import('../motor/Enemigo.js').Enemigo} Enemigo */
 /** @typedef {import('../motor/NivelMejora.js').NivelMejora} NivelMejora */
 /** @typedef {import('../estructuras/Cola.js').Cola<Municion>} ColaMunicion */
 /** @typedef {import('../estructuras/NodoArbol.js').NodoArbol<NivelMejora>} NodoNivel */
@@ -107,7 +108,7 @@ export function htmlAcciones(e) {
   }
   h += '</div>';
   if (e.modo !== 'normal') {
-    const texto = e.modo === 'colocar' ? 'Toca un paso del camino (0–20) para colocarla.' : 'Toca el paso al que quieres mover el tope.';
+    const texto = e.modo === 'colocar' ? 'Toca una casilla del camino para colocarla.' : 'Toca la casilla a la que quieres mover el tope.';
     h += `<p class="aviso">${texto}<button class="btn-chico" data-accion="cancelar">Cancelar</button></p>`;
   }
   h += '</section>';
@@ -127,9 +128,8 @@ export function htmlAcciones(e) {
       <div class="cifras">
         <span><small>Daño</small><b>${d.getDanioCalculado()}</b></span>
         <span><small>Disparos</small><b>${d.getDisparosPorTurno()}</b></span>
-        <span title="${esc(describirUbicacion(d.getPosicionEnCamino()))}"><small>Paso</small><b>${d.getPosicionEnCamino()}</b></span>
         <span><small>Rango</small><b>${d.getRango()}</b></span>
-      </div><div class="fila">`;
+      </div><p class="ubicacion">Está ${esc(j.mapa.describirUbicacion(d.getCasilla()))}.</p><div class="fila">`;
     if (d.puedeElegirRama()) {
       const costoRama = j.costoMejora(d);
       const sinPuntos = desactivar(puntos < costoRama);
@@ -177,23 +177,49 @@ export function htmlAcciones(e) {
 
 // ------------------------------------------------------------------ ESTRUCTURAS EN VIVO
 
-/** @param {EstadoPaneles} e */
-export function htmlEstructuras(e) {
-  const j = e.juego;
-  const cola = j.getColaEnemigos();
+/** Nombre del tipo de amenaza en pantalla. */
+export const NOMBRES_AMENAZA = Object.freeze({ PLAGA: 'plaga', ANIMAL: 'animal', CLIMA: 'clima' });
 
-  // Cola FIFO de enemigos
-  let h = `<section class="caja ancho"><h2>Cola de enemigos <span class="etiqueta">FIFO · el primero en entrar es el primero en salir</span><span class="contador">${cola.getTamanio()}</span></h2>
-    <div class="cinta"><span class="marca">FRENTE</span>`;
+/**
+ * Una Cola de enemigos como cinta de nodos, de frente a fin.
+ * @param {Iterable<Enemigo>} cola
+ * @param {(e: Enemigo) => string} detalle
+ */
+function htmlCinta(cola, detalle) {
+  let h = '<div class="cinta"><span class="marca">FRENTE</span>';
   for (const en of cola) {
     const frac = Math.max(0, en.getVidaActual() / en.getVidaBase());
     h += `<span class="nodo-enemigo cat-${en.getCategoria().nombre.toLowerCase()}${en.estaRalentizado() ? ' lento' : ''}" title="${esc(en.toString())}">
         ${img(claveEnemigo(en.getNombre()), 'mini')}
         <span class="nodo-texto"><b>${esc(en.getNombre())}</b>
-        <span class="hp"><i style="width:${frac * 100}%"></i></span><small>paso ${en.getPosicion()} · ${esc(describirUbicacion(en.getPosicion()))}</small></span>
+        <span class="hp"><i style="width:${frac * 100}%"></i></span><small>${esc(detalle(en))}</small></span>
       </span><span class="enlace">→</span>`;
   }
-  h += '<span class="marca">FIN</span></div></section>';
+  return h + '<span class="marca">FIN</span></div>';
+}
+
+/** @param {Juego} j una Cola por ruta, o la oleada que espera la preparación */
+function htmlColas(j) {
+  if (j.getFase() === 'PREPARACION') {
+    const pendiente = j.getOleadaPendiente();
+    return `<section class="caja ancho"><h2>Próxima oleada <span class="etiqueta">Cola · al pulsar Jugar cada enemigo elige su ruta</span><span class="contador">${pendiente.getTamanio()}</span></h2>
+      ${htmlCinta(pendiente, (e) => NOMBRES_AMENAZA[e.getAmenaza()])}</section>`;
+  }
+  let h = '';
+  for (const ruta of j.mapa.getRutas()) {
+    const cola = j.getColaDeRuta(ruta);
+    let recorrido = '';
+    for (const lugar of ruta.lugares) recorrido += (recorrido ? ' → ' : '') + NOMBRES_LUGAR[lugar];
+    h += `<section class="caja ancho"><h2>Ruta ${ruta.numero} <span class="etiqueta">Cola FIFO · ${esc(recorrido)}</span><span class="contador">${cola.getTamanio()}</span></h2>
+      ${htmlCinta(cola, (e) => `${NOMBRES_AMENAZA[e.getAmenaza()]} · paso ${e.getPosicion()}/${ruta.pasos}`)}</section>`;
+  }
+  return h;
+}
+
+/** @param {EstadoPaneles} e */
+export function htmlEstructuras(e) {
+  const j = e.juego;
+  let h = htmlColas(j);
 
   // Pila LIFO de defensas
   h += `<section class="caja"><h2>Pila de defensas <span class="etiqueta">LIFO</span><span class="contador">${j.defensas.getTamanio()}</span></h2>
@@ -205,7 +231,7 @@ export function htmlEstructuras(e) {
   for (const d of j.defensas) {
     h += `<button class="bloque${d === e.seleccion ? ' sel' : ''}" data-accion="seleccionar" data-arg="${i}">
       ${i === 0 ? '<span class="marca">TOPE</span>' : ''}${img('defensa-' + d.getTipo().clave, 'mini')}
-      <span><b>${esc(d.getNombre())}</b><small>Nv ${d.getNivelActual().getNumeroNivel()} · paso ${d.getPosicionEnCamino()}</small></span></button>`;
+      <span><b>${esc(d.getNombre())}</b><small>Nv ${d.getNivelActual().getNumeroNivel()} · ${esc(j.mapa.describirUbicacion(d.getCasilla()))}</small></span></button>`;
     i++;
   }
   h += `${j.defensas.estaVacia() ? '<p class="vacio">[ vacía ]</p>' : ''}<div class="base">base</div></div></section>`;

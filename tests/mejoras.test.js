@@ -16,7 +16,7 @@ test('NodoArbol enlaza al padre y calcula su nivel', () => {
 });
 
 test('mejorar, ramificar y degradar por el árbol', () => {
-  const d = new Defensa(TipoDefensa.VENDEDORA_CHOCLO, 0);
+  const d = new Defensa(TipoDefensa.VENDEDORA_CHOCLO, 0); // casilla 0
   assert.equal(d.getNodoActual().nivel(), 1);
   assert.equal(d.puedeDegradar(), false);
   d.mejorar();

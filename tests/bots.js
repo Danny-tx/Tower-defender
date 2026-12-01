@@ -1,21 +1,37 @@
 /** Jugadores automáticos para medir el balance del juego. */
 import { azarEntero, sembrar } from '../js/motor/Azar.js';
-import { TOTAL_PASOS_CAMINO } from '../js/motor/Enemigo.js';
 import { Juego } from '../js/motor/Juego.js';
+import { Mapa } from '../js/motor/Mapa.js';
 import { TipoDefensa } from '../js/motor/TipoDefensa.js';
 
 const MAX_TURNOS = 3000;
 export const PARTIDAS = 100;
 
-const posiciones = () => Array.from({ length: TOTAL_PASOS_CAMINO + 1 }, (_, i) => i);
+const mapa = new Mapa();
+const posiciones = () => [...mapa.getCasillas()].map((c) => c.id);
 
-/** Posición que más pasos nuevos cubre; en empate, la de mayor cobertura total. */
+/** Parejas (ruta, casilla) que cubre una defensa; todas las partidas usan el mismo mapa. */
+const coberturas = new Map();
+function cobertura(casilla, rango) {
+  const clave = casilla * 100 + rango;
+  let pares = coberturas.get(clave);
+  if (!pares) {
+    pares = [];
+    for (const ruta of mapa.getRutas()) {
+      for (const c of ruta.casillas) if (mapa.cubre(casilla, rango, c.id)) pares.push(ruta.numero * 100 + c.id);
+    }
+    coberturas.set(clave, pares);
+  }
+  return pares;
+}
+
+/** Casilla que más tramos nuevos de ruta cubre; en empate, la de mayor cobertura total. */
 function mejorPosicion(juego, tipo) {
-  const defensas = [...juego.defensas];
-  const yaCubierto = (q) => defensas.some((d) => Math.abs(q - d.getPosicionEnCamino()) <= d.getRango());
-  const valor = (p) => {
-    const alcance = posiciones().filter((q) => Math.abs(q - p) <= tipo.getRango());
-    return alcance.filter((q) => !yaCubierto(q)).length * 100 + alcance.length;
+  const cubiertos = new Set();
+  for (const d of juego.defensas) for (const par of cobertura(d.getCasilla(), d.getRango())) cubiertos.add(par);
+  const valor = (casilla) => {
+    const pares = cobertura(casilla, tipo.getRango());
+    return pares.filter((par) => !cubiertos.has(par)).length * 1000 + pares.length;
   };
   return posiciones().reduce((mejor, p) => (valor(p) > valor(mejor) ? p : mejor), 0);
 }

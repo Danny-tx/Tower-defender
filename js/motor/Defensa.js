@@ -9,7 +9,7 @@ import { TipoMunicion } from './TipoMunicion.js';
 /** @typedef {import('./TipoDefensa.js').TipoDefensa} TipoDefensa */
 
 /**
- * Defensa colocada en el camino hacia el Campo de Guaytambos.
+ * Defensa colocada en una casilla del mapa.
  * Una sola clase para todos los tipos: nombre, daño, rango y descripción
  * se toman de TipoDefensa.
  *
@@ -26,7 +26,7 @@ import { TipoMunicion } from './TipoMunicion.js';
  */
 export class Defensa {
   #tipo;
-  #posicionEnCamino;
+  #casilla;
   #inventario = new InventarioMunicion();
   /** @type {NodoNivel} */
   #raiz;
@@ -35,11 +35,11 @@ export class Defensa {
 
   /**
    * @param {TipoDefensa} tipo
-   * @param {number} posicionEnCamino
+   * @param {number} casilla id de la casilla del mapa
    */
-  constructor(tipo, posicionEnCamino) {
+  constructor(tipo, casilla) {
     this.#tipo = tipo;
-    this.#posicionEnCamino = posicionEnCamino;
+    this.#casilla = casilla;
     if (tipo.getMunicionInicial() !== TipoMunicion.NORMAL) {
       this.#inventario.cargarPatron([new Municion(tipo.getMunicionInicial())], true);
     }
@@ -151,13 +151,13 @@ export class Defensa {
     return this.#tipo.getRango();
   }
 
-  getPosicionEnCamino() {
-    return this.#posicionEnCamino;
+  getCasilla() {
+    return this.#casilla;
   }
 
-  /** @param {number} posicion */
-  setPosicionEnCamino(posicion) {
-    this.#posicionEnCamino = posicion;
+  /** @param {number} casilla */
+  setCasilla(casilla) {
+    this.#casilla = casilla;
   }
 
   /** @returns {string} estilo de combate, tomado de TipoDefensa */
@@ -175,6 +175,6 @@ export class Defensa {
   }
 
   toString() {
-    return `${this.getNombre()} [${this.getDescripcionTipo()}] Nv.${this.#actual.dato.getNumeroNivel()} Danio:${this.getDanioCalculado()} Pos:${this.#posicionEnCamino} Rango:${this.getRango()}`;
+    return `${this.getNombre()} [${this.getDescripcionTipo()}] Nv.${this.#actual.dato.getNumeroNivel()} Danio:${this.getDanioCalculado()} Casilla:${this.#casilla} Rango:${this.getRango()}`;
   }
 }

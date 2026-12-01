@@ -1,17 +1,20 @@
 import { Cola } from '../estructuras/Cola.js';
-import { TOTAL_PASOS_CAMINO } from '../motor/Enemigo.js';
+import { CALLES, Mapa, META } from '../motor/Mapa.js';
+import { CELDAS, COLS, FILAS, HITOS_CELDAS, RANURAS } from './Disposicion.js';
 import { claveEnemigo, COLOR_MUNICION, sprite } from './Sprites.js';
 
 /** @typedef {import('../motor/Juego.js').Juego} Juego */
 /** @typedef {import('../motor/Defensa.js').Defensa} Defensa */
 /** @typedef {import('../motor/Enemigo.js').Enemigo} Enemigo */
+/** @typedef {import('../motor/Mapa.js').Ruta} Ruta */
+/** @typedef {import('../motor/Mapa.js').Lugar} Lugar */
 
 /**
  * @typedef {object} Vista
  * @property {Juego} juego
  * @property {number} progreso 0..1 dentro del turno actual (para interpolar)
  * @property {Defensa | null} seleccion
- * @property {number | null} pasoResaltado
+ * @property {number | null} casillaResaltada
  * @property {{ clave: string, rango: number } | null} fantasma defensa que se está colocando
  * @property {boolean} pausa
  * @property {number} ahora ms (performance.now)
@@ -31,43 +34,35 @@ import { claveEnemigo, COLOR_MUNICION, sprite } from './Sprites.js';
 
 /** Dibujo del mapa en Canvas 2D con sprites pixel art. */
 
-const C = 32; // tamaño lógico de una casilla
-const COLS = 10;
-const FILAS = 9;
+const C = 32; // tamaño lógico de una celda
 const ANCHO = COLS * C;
 const ALTO = FILAS * C;
 const ESCALA = 3; // resolución interna: cada píxel del sprite = 3x3 px reales
 const FUENTE = '"Press Start 2P", monospace';
 
-/** @typedef {readonly [number, number]} Casilla (col, fila) */
+/** Geometría fija del mapa (calles y casillas); las barricadas se consultan al juego. */
+const MAPA = new Mapa();
 
-/** Casilla de cada paso del camino (0..20), en forma de serpiente. @type {readonly Casilla[]} */
-const PASOS = [
-  [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [8, 1],
-  [8, 2], [8, 3],
-  [8, 4], [7, 4], [6, 4], [5, 4], [4, 4], [3, 4], [2, 4], [1, 4],
-  [1, 5], [1, 6], [1, 7],
-];
+/** Letrero y dibujo de cada lugar. Sin sprite propio se dibuja uno simple. */
+const HITOS = /** @type {{ lugar: Lugar, nombre: string, sprite: string, color: string }[]} */ ([
+  { lugar: 'ficoa', nombre: 'FICOA', sprite: 'hito-ficoa', color: '#4f8a3a' },
+  { lugar: 'catedral', nombre: 'CATEDRAL', sprite: 'hito-catedral', color: '#7d7d8c' },
+  { lugar: 'montalvo', nombre: 'MONTALVO', sprite: 'guaytambo', color: '#2f7f6f' },
+  { lugar: 'reloj', nombre: 'RELOJ', sprite: 'hito-reloj', color: '#b7892f' },
+  { lugar: 'mercado', nombre: 'MERCADO', sprite: '', color: '#c4622d' },
+  { lugar: 'uta', nombre: 'UTA', sprite: 'hito-uta', color: '#b83227' },
+  { lugar: 'campo', nombre: 'GUAYTAMBOS', sprite: 'hito-guaytambos', color: '#d9366f' },
+]);
 
-/** Casilla de pasto junto a cada paso, donde se paran las defensas. @type {readonly Casilla[]} */
-const RANURAS = [
-  [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [8, 0],
-  [9, 2], [9, 3],
-  [9, 4], [7, 3], [6, 3], [5, 3], [4, 3], [3, 3], [2, 3], [1, 3],
-  [0, 5], [0, 6], [0, 7],
-];
+/** Casilla donde se rotula el número de cada ruta (una que solo recorre ella). */
+const MARCAS_RUTA = /** @type {[number, import('../motor/Mapa.js').Lugar, import('../motor/Mapa.js').Lugar][]} */ ([
+  [1, 'catedral', 'reloj'],
+  [2, 'ficoa', 'montalvo'],
+  [3, 'catedral', 'mercado'],
+]);
 
-/** Hitos ambateños del camino. */
-const HITOS = [
-  { paso: 0, nombre: 'FICOA', sprite: 'hito-ficoa', celda: [0, 1], color: '#4f8a3a' },
-  { paso: 5, nombre: 'CATEDRAL', sprite: 'hito-catedral', celda: [6, 2], color: '#7d7d8c' },
-  { paso: 10, nombre: 'RELOJ', sprite: 'hito-reloj', celda: [8, 5], color: '#b7892f' },
-  { paso: 15, nombre: 'UTA', sprite: 'hito-uta', celda: [3, 5], color: '#b83227' },
-  { paso: 20, nombre: 'GUAYTAMBOS', sprite: 'hito-guaytambos', celda: [2, 7], color: '#d9366f' },
-];
-
-/** Árboles del Campo de Guaytambos. @type {readonly Casilla[]} */
-const ARBOLES = [[4, 8], [5, 7], [6, 8], [7, 7], [8, 8], [9, 7], [7, 6], [9, 6], [3, 8], [5, 5]];
+/** Árboles de adorno en celdas libres. @type {readonly (readonly [number, number])[]} */
+const ARBOLES = [[0, 0], [2, 0], [9, 0], [13, 0], [15, 1], [12, 1], [0, 8], [2, 9], [4, 10], [0, 10], [3, 7], [11, 8], [15, 3]];
 
 /** Efectos visuales activos (textos flotantes, banners, destellos). @type {Cola<Efecto>} */
 let efectos = new Cola();
@@ -94,21 +89,20 @@ export function invalidarFondo() {
 }
 
 /**
- * Convierte un clic en el canvas al paso del camino (casilla del camino o su ranura).
+ * Convierte un clic en el canvas a la casilla tocada (la casilla o su ranura).
  * @param {HTMLCanvasElement} lienzo
  * @param {number} x clientX
  * @param {number} y clientY
  * @returns {number | null}
  */
-export function pasoEnPunto(lienzo, x, y) {
+export function casillaEnPunto(lienzo, x, y) {
   const r = lienzo.getBoundingClientRect();
   const col = Math.floor((((x - r.left) / r.width) * ANCHO) / C);
   const fila = Math.floor((((y - r.top) / r.height) * ALTO) / C);
-  for (let i = 0; i <= TOTAL_PASOS_CAMINO; i++) {
-    if ((PASOS[i][0] === col && PASOS[i][1] === fila) || (RANURAS[i][0] === col && RANURAS[i][1] === fila)) {
-      return i;
-    }
-  }
+  /** @param {readonly [number, number]} celda */
+  const es = (celda) => celda[0] === col && celda[1] === fila;
+  for (let id = 0; id < CELDAS.length; id++) if (es(CELDAS[id])) return id;
+  for (let id = 0; id < RANURAS.length; id++) if (es(RANURAS[id])) return id;
   return null;
 }
 
@@ -119,12 +113,12 @@ export function pasoEnPunto(lienzo, x, y) {
  */
 export function registrarEfectos(juego, ahora) {
   for (const baja of juego.getBajas()) {
-    const [x, y] = centroPaso(baja.enemigo.getPosicion());
+    const [x, y] = centroEnRuta(/** @type {Ruta} */ (baja.enemigo.getRuta()), baja.enemigo.getPosicion());
     efectos.encolar({ tipo: 'puff', x, y, texto: '', color: '#fff3a0', inicio: ahora + 250, duracion: 450 });
     efectos.encolar({ tipo: 'texto', x, y: y - 10, texto: '+' + baja.puntos, color: '#ffd166', inicio: ahora + 250, duracion: 1300 });
   }
   for (const llegada of juego.getLlegadas()) {
-    const [x, y] = centroPaso(TOTAL_PASOS_CAMINO);
+    const [x, y] = centroCelda(CELDAS[MAPA.casillaDeLugar(META)]);
     efectos.encolar({ tipo: 'llegada', x, y, texto: claveEnemigo(llegada.enemigo.getNombre()), color: '', inicio: ahora, duracion: 2200 });
     efectos.encolar({ tipo: 'texto', x, y: y - 12, texto: '-' + llegada.danio, color: '#ff5a5a', inicio: ahora, duracion: 1400 });
     efectos.encolar({ tipo: 'flash', x: 0, y: 0, texto: '', color: '#e84a4a', inicio: ahora, duracion: 450 });
@@ -156,6 +150,7 @@ export function dibujar(ctx, v) {
   ctx.drawImage(fondo, 0, 0, ANCHO, ALTO);
   dibujarResaltados(ctx, v);
   dibujarDefensas(ctx, v);
+  dibujarMarcasRuta(ctx);
   dibujarEnemigos(ctx, v);
   dibujarDisparos(ctx, v);
   dibujarEfectos(ctx, v.ahora);
@@ -197,18 +192,26 @@ function textoPixel(ctx, texto, x, y, tam, color) {
 }
 
 /**
- * Centro en píxeles de una posición (fraccionaria) del camino.
+ * @param {readonly [number, number]} celda
+ * @returns {[number, number]} centro en píxeles
+ */
+function centroCelda(celda) {
+  return [celda[0] * C + C / 2, celda[1] * C + C / 2];
+}
+
+/**
+ * Centro en píxeles de una posición (fraccionaria) dentro de una ruta.
+ * @param {Ruta} ruta
  * @param {number} pos
  * @returns {[number, number]}
  */
-function centroPaso(pos) {
-  const p = Math.max(0, Math.min(TOTAL_PASOS_CAMINO, pos));
+function centroEnRuta(ruta, pos) {
+  const p = Math.max(0, Math.min(ruta.pasos, pos));
   const i = Math.floor(p);
-  const j = Math.min(TOTAL_PASOS_CAMINO, i + 1);
-  const t = p - i;
-  const x = (PASOS[i][0] + (PASOS[j][0] - PASOS[i][0]) * t) * C + C / 2;
-  const y = (PASOS[i][1] + (PASOS[j][1] - PASOS[i][1]) * t) * C + C / 2;
-  return [x, y];
+  const nodo = /** @type {NonNullable<ReturnType<Ruta['nodoDe']>>} */ (ruta.nodoDe(ruta.casillaEn(i).id));
+  const [x0, y0] = centroCelda(CELDAS[nodo.dato.id]);
+  const [x1, y1] = centroCelda(CELDAS[(nodo.siguiente ?? nodo).dato.id]);
+  return [x0 + (x1 - x0) * (p - i), y0 + (y1 - y0) * (p - i)];
 }
 
 /** @param {number} t */
@@ -223,11 +226,6 @@ function suavizar(t) {
 function posicionAnimada(e, progreso) {
   const a = e.getPosicionAnterior();
   return a + (e.getPosicion() - a) * suavizar(Math.min(1, progreso * 1.4));
-}
-
-/** @param {number} p */
-function pasoValido(p) {
-  return Math.max(0, Math.min(TOTAL_PASOS_CAMINO, p));
 }
 
 // ------------------------------------------------------------------ fondo
@@ -259,40 +257,49 @@ function pintarFondo() {
     }
   }
 
-  // camino de tierra (los hitos son plazas de piedra)
-  for (let i = 0; i <= TOTAL_PASOS_CAMINO; i++) {
-    const [c, f] = PASOS[i];
-    const x = c * C;
-    const y = f * C;
-    const esHito = i % 5 === 0;
-    rect(ctx, esHito ? '#a09785' : '#b8935a', x, y, C, C);
-    rect(ctx, esHito ? '#cfc6b4' : '#d9b77e', x + 1, y + 1, C - 2, C - 3);
-    if (esHito) {
-      for (let k = 0; k < 4; k++) rect(ctx, '#bdb3a0', x + 1, y + 8 * k + 7, C - 2, 1);
-      for (let k = 0; k < 4; k++) rect(ctx, '#bdb3a0', x + 8 * k + ((k * 5) % 7), y + 1, 1, C - 3);
-    } else {
-      rect(ctx, '#c9a66d', x + 5, y + 7, 3, 2);
-      rect(ctx, '#e6c996', x + 20, y + 18, 4, 2);
-      rect(ctx, '#c9a66d', x + 13, y + 24, 2, 2);
-      rect(ctx, '#e6c996', x + 24, y + 6, 2, 1);
+  // calles de tierra: primero el borde y luego el centro, uniendo casillas vecinas
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [color, ancho] of /** @type {[string, number][]} */ ([['#b8935a', 24], ['#d9b77e', 20]])) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = ancho;
+    for (const ruta of MAPA.getRutas()) {
+      ctx.beginPath();
+      for (const casilla of ruta.casillas) {
+        const [x, y] = centroCelda(CELDAS[casilla.id]);
+        if (casilla === ruta.casillas.getCabeza()?.dato) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
     }
-    ctx.font = `5px ${FUENTE}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = esHito ? '#5f5f6b' : '#8a6038';
-    ctx.fillText(String(i), x + 2, y + 2);
+  }
+  // cada casilla se marca con unas piedritas; los lugares son plazas de piedra
+  for (const casilla of MAPA.getCasillas()) {
+    const x = CELDAS[casilla.id][0] * C;
+    const y = CELDAS[casilla.id][1] * C;
+    if (casilla.lugar !== null) {
+      rect(ctx, '#a09785', x + 2, y + 2, C - 4, C - 4);
+      rect(ctx, '#cfc6b4', x + 3, y + 3, C - 6, C - 7);
+      for (let k = 1; k < 4; k++) rect(ctx, '#bdb3a0', x + 3, y + 7 * k + 2, C - 6, 1);
+    } else {
+      rect(ctx, '#c9a66d', x + 11, y + 13, 3, 2);
+      rect(ctx, '#e6c996', x + 18, y + 18, 4, 2);
+      rect(ctx, '#c9a66d', x + 15, y + 16, 2, 2);
+    }
   }
 
-  // árboles del campo y los hitos
+  // árboles de adorno y los lugares con su letrero
   for (const [c, f] of ARBOLES) {
     const img = sprite('guaytambo');
     if (img) ctx.drawImage(img, c * C + 4, f * C + 4);
   }
   for (const hito of HITOS) {
-    const x = hito.celda[0] * C;
-    const y = hito.celda[1] * C;
-    const img = sprite(hito.sprite);
-    if (img) ctx.drawImage(img, x, y);
+    const [c, f] = HITOS_CELDAS[hito.lugar];
+    const x = c * C;
+    const y = f * C;
+    const img = hito.sprite ? sprite(hito.sprite) : null;
+    if (img) ctx.drawImage(img, x + (C - img.width) / 2, y + (C - img.height) / 2);
+    else if (!hito.sprite) pintarPuesto(ctx, x, y);
     // letrero
     ctx.font = `5px ${FUENTE}`;
     const ancho = Math.ceil(ctx.measureText(hito.nombre).width) + 6;
@@ -308,35 +315,47 @@ function pintarFondo() {
   return lienzo;
 }
 
+/**
+ * Puesto del Mercado Modelo: toldo a rayas sobre un mesón con fruta.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ */
+function pintarPuesto(ctx, x, y) {
+  rect(ctx, '#5f3b1f', x + 5, y + 8, 2, 20);
+  rect(ctx, '#5f3b1f', x + 25, y + 8, 2, 20);
+  for (let k = 0; k < 6; k++) rect(ctx, k % 2 ? '#fff8e8' : '#d9366f', x + 4 + k * 4, y + 4, 4, 8);
+  rect(ctx, '#8a6038', x + 4, y + 20, 24, 7);
+  for (let k = 0; k < 5; k++) rect(ctx, k % 2 ? '#f08a5d' : '#8fd16f', x + 6 + k * 4, y + 17, 3, 3);
+}
+
 // ------------------------------------------------------------------ resaltados
 
 /**
- * Rango de la defensa seleccionada, casilla bajo el puntero y vista previa al colocar.
+ * Cobertura de la defensa seleccionada, casilla bajo el puntero y vista previa al colocar.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Vista} v
  */
 function dibujarResaltados(ctx, v) {
   /** @param {number} centro @param {number} rango @param {string} color */
-  const pintarRango = (centro, rango, color) => {
-    for (let i = 0; i <= TOTAL_PASOS_CAMINO; i++) {
-      if (Math.abs(i - centro) <= rango) {
-        ctx.fillStyle = color;
-        ctx.fillRect(PASOS[i][0] * C + 1, PASOS[i][1] * C + 1, C - 2, C - 3);
-      }
+  const pintarCobertura = (centro, rango, color) => {
+    for (const id of v.juego.mapa.casillasCubiertas(centro, rango)) {
+      ctx.fillStyle = color;
+      ctx.fillRect(CELDAS[id][0] * C + 5, CELDAS[id][1] * C + 5, C - 10, C - 10);
     }
   };
-  if (v.seleccion) pintarRango(v.seleccion.getPosicionEnCamino(), v.seleccion.getRango(), 'rgba(255, 214, 90, 0.35)');
-  if (v.pasoResaltado === null) return;
-  if (v.fantasma) pintarRango(v.pasoResaltado, v.fantasma.rango, 'rgba(143, 211, 255, 0.4)');
+  if (v.seleccion) pintarCobertura(v.seleccion.getCasilla(), v.seleccion.getRango(), 'rgba(255, 214, 90, 0.55)');
+  if (v.casillaResaltada === null) return;
+  if (v.fantasma) pintarCobertura(v.casillaResaltada, v.fantasma.rango, 'rgba(143, 211, 255, 0.6)');
   const parpadeo = Math.floor(v.ahora / 300) % 2 === 0 ? '#ffffff' : '#fff3a0';
   ctx.strokeStyle = parpadeo;
   ctx.lineWidth = 1;
-  for (const [c, f] of [PASOS[v.pasoResaltado], RANURAS[v.pasoResaltado]]) {
+  for (const [c, f] of [CELDAS[v.casillaResaltada], RANURAS[v.casillaResaltada]]) {
     ctx.strokeRect(c * C + 1.5, f * C + 1.5, C - 3, C - 3);
   }
   if (v.fantasma) {
     const img = sprite('defensa-' + v.fantasma.clave);
-    const [c, f] = RANURAS[v.pasoResaltado];
+    const [c, f] = RANURAS[v.casillaResaltada];
     if (img) {
       ctx.globalAlpha = 0.6;
       ctx.drawImage(img, c * C + 8, f * C + 8);
@@ -345,16 +364,30 @@ function dibujarResaltados(ctx, v) {
   }
 }
 
+/** @param {CanvasRenderingContext2D} ctx número de cada ruta sobre su propio tramo */
+function dibujarMarcasRuta(ctx) {
+  for (const [numero, origen, destino] of MARCAS_RUTA) {
+    const [x, y] = centroCelda(CELDAS[MAPA.casillaDeCalle(origen, destino, 2)]);
+    rect(ctx, '#1b1210', x - 7, y - 6, 14, 12);
+    rect(ctx, '#f6e7c8', x - 6, y - 5, 12, 10);
+    ctx.font = `6px ${FUENTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#2b1d14';
+    ctx.fillText(String(numero), x + 0.5, y + 0.5);
+  }
+}
+
 // ------------------------------------------------------------------ defensas
 
 /**
  * Posición de una defensa dentro de su ranura (hasta 4 visibles por ranura).
- * @param {number} paso
+ * @param {number} casilla
  * @param {number} indice
  * @returns {[number, number]}
  */
-function posicionDefensa(paso, indice) {
-  const [c, f] = RANURAS[pasoValido(paso)];
+function posicionDefensa(casilla, indice) {
+  const [c, f] = RANURAS[casilla];
   const k = indice % 4;
   return [c * C + (k % 2) * 16, f * C + 1 + Math.floor(k / 2) * 14];
 }
@@ -364,11 +397,11 @@ function posicionDefensa(paso, indice) {
  * @param {Vista} v
  */
 function dibujarDefensas(ctx, v) {
-  const porRanura = new Array(TOTAL_PASOS_CAMINO + 1).fill(0);
+  const porRanura = new Array(CELDAS.length).fill(0);
   let esTope = true;
   for (const d of v.juego.defensas) {
-    const p = pasoValido(d.getPosicionEnCamino());
-    const [x, y0] = posicionDefensa(p, porRanura[p]++);
+    const casilla = d.getCasilla();
+    const [x, y0] = posicionDefensa(casilla, porRanura[casilla]++);
     const saltito = d === v.seleccion && Math.floor(v.ahora / 250) % 2 === 0 ? 1 : 0;
     const y = y0 - saltito;
     rect(ctx, 'rgba(0,0,0,0.28)', x + 3, y0 + 15, 10, 2);
@@ -407,25 +440,29 @@ function dibujarDefensas(ctx, v) {
  * @param {Vista} v
  */
 function dibujarEnemigos(ctx, v) {
-  // La Cola nunca deja que alguien adelante al de enfrente, pero sí que lo
-  // alcance: varios pueden compartir el mismo paso. Se dibujan en fila, cada
-  // uno un poco más atrás que el anterior, para que se vea el orden FIFO.
-  const porPaso = new Array(TOTAL_PASOS_CAMINO + 1).fill(0);
+  // Cada Cola nunca deja que alguien adelante al de enfrente, pero sí que lo
+  // alcance, y las rutas comparten casillas: los que coinciden se dibujan en
+  // fila, cada uno un poco más atrás por su ruta, para que se vea el orden.
+  const porCasilla = new Array(CELDAS.length).fill(0);
   let k = 0;
-  for (const e of v.juego.getColaEnemigos()) {
-    const pos = posicionAnimada(e, v.progreso);
-    const n = porPaso[Math.min(TOTAL_PASOS_CAMINO, Math.round(pos))]++;
+  /** @param {Enemigo} e @param {Ruta} ruta @param {number} pos */
+  const pintar = (e, ruta, pos) => {
+    const n = porCasilla[ruta.casillaEn(Math.round(pos)).id]++;
     const atras = Math.min(n, 3) * 0.32;
-    const [xSig0] = centroPaso(pos + 0.5);
-    const [x0] = centroPaso(pos);
-    let [x, y] = centroPaso(Math.max(0, pos - atras));
+    const [xSig0] = centroEnRuta(ruta, pos + 0.5);
+    const [x0] = centroEnRuta(ruta, pos);
+    let [x, y] = centroEnRuta(ruta, Math.max(0, pos - atras));
     if (pos - atras < 0 || n > 3) {
-      // en la salida (paso 0) o si hay muchos juntos: fila escalonada
+      // en la salida o si hay muchos juntos: fila escalonada
       x += (((n % 4) - 1.5) * 7);
       y += ((Math.floor(n / 4) % 3) - 1) * 7;
     }
     dibujarEnemigo(ctx, e, x, y, xSig0 < x0 - 0.1, v.ahora, k++);
-  }
+  };
+  for (const e of v.juego.getEnemigos()) pintar(e, /** @type {Ruta} */ (e.getRuta()), posicionAnimada(e, v.progreso));
+  // la oleada que espera la preparación se ve reunida en Ficoa
+  const [salida] = v.juego.mapa.getRutas();
+  for (const e of v.juego.getOleadaPendiente()) pintar(e, salida, 0);
 }
 
 /**
@@ -495,17 +532,17 @@ function dibujarDisparos(ctx, v) {
   if (v.progreso > duracion) return;
   const t = v.progreso / duracion;
   for (const ev of v.juego.getDisparos()) {
-    const p = pasoValido(ev.defensa.getPosicionEnCamino());
+    const casilla = ev.defensa.getCasilla();
     // índice de la defensa dentro de su ranura (mismo orden que dibujarDefensas)
     let indice = 0;
     for (const d of v.juego.defensas) {
       if (d === ev.defensa) break;
-      if (pasoValido(d.getPosicionEnCamino()) === p) indice++;
+      if (d.getCasilla() === casilla) indice++;
     }
-    const [xd, yd] = posicionDefensa(p, indice);
+    const [xd, yd] = posicionDefensa(casilla, indice);
     const x0 = xd + 8;
     const y0 = yd + 6;
-    const [x1, y1] = centroPaso(posicionAnimada(ev.objetivo, v.progreso));
+    const [x1, y1] = centroEnRuta(/** @type {Ruta} */ (ev.objetivo.getRuta()), posicionAnimada(ev.objetivo, v.progreso));
     const px = x0 + (x1 - x0) * t;
     const py = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 10; // pequeña parábola
     const img = sprite('municion-' + ev.municion.getTipo().clave);
@@ -577,7 +614,7 @@ function dibujarAvisos(ctx, v) {
   const inicio = v.juego.getTurno() === 0;
   const titulo = inicio ? '¡PREPARA TUS DEFENSAS!' : 'EN PAUSA';
   const sub = inicio ? 'Elige una defensa y toca el camino' : 'Pulsa Jugar para continuar';
-  const y = inicio ? ALTO - 34 : 16;
+  const y = 16;
   rect(ctx, 'rgba(27, 18, 16, 0.78)', 0, y - 12, ANCHO, 26);
   textoPixel(ctx, titulo, ANCHO / 2, y - 3, 8, '#fff3a0');
   textoPixel(ctx, sub, ANCHO / 2, y + 7, 5, '#f6e7c8');

@@ -442,7 +442,7 @@ h1 {
 
 .marco-lienzo {
   width: calc(100% - 8px);
-  max-width: calc(72vh * 320 / 288);
+  max-width: calc(72vh * 16 / 11);
   margin: 4px auto;
   padding: 4px;
   background: var(--borde);
@@ -884,6 +884,12 @@ canvas.colocando {
 
 .nodo-enemigo.lento {
   background: #e3f5ff;
+}
+
+.ubicacion {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  color: var(--suave);
 }
 
 .enlace {

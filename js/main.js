@@ -6,7 +6,7 @@ import { TipoDefensa } from './motor/TipoDefensa.js';
 import { TipoMunicion } from './motor/TipoMunicion.js';
 import { htmlAcciones, htmlBitacora, htmlEstructuras, htmlHud, htmlResumen } from './ui/Paneles.js';
 import { guardarRecord, leerRecord } from './ui/Record.js';
-import { anunciarDerrota, dibujar, invalidarFondo, limpiarEfectos, pasoEnPunto, prepararLienzo, registrarEfectos } from './ui/Render.js';
+import { anunciarDerrota, dibujar, invalidarFondo, limpiarEfectos, casillaEnPunto, prepararLienzo, registrarEfectos } from './ui/Render.js';
 import { precargarSprites } from './ui/Sprites.js';
 
 /** @typedef {import('./motor/Juego.js').Resultado} Resultado */
@@ -17,7 +17,7 @@ import { precargarSprites } from './ui/Sprites.js';
  *   pausa: boolean,
  *   velocidad: 1 | 2,
  *   acumulado: number,
- *   pasoResaltado: number | null,
+ *   casillaResaltada: number | null,
  *   finEn: number | null,
  * }} Partida
  */
@@ -72,7 +72,7 @@ function iniciarPartida(hardcore) {
     pausa: true,
     velocidad: 1,
     acumulado: 0,
-    pasoResaltado: null,
+    casillaResaltada: null,
     finEn: null,
   };
   mostrarPantalla('pantalla-juego');
@@ -175,7 +175,7 @@ function bucle(ahora) {
       juego: partida.juego,
       progreso: partida.acumulado / MS_POR_TURNO,
       seleccion: partida.seleccion,
-      pasoResaltado: partida.pasoResaltado,
+      casillaResaltada: partida.casillaResaltada,
       fantasma,
       pausa: partida.pausa,
       ahora,
@@ -199,7 +199,7 @@ function manejarAccion(accion, arg) {
     case 'colocar':
       partida.tipoAColocar = TipoDefensa.values().find((t) => t.clave === arg) ?? null;
       partida.modo = 'colocar';
-      avisar('Toca un paso del camino (0–20). En azul verás su alcance.', true);
+      avisar('Toca una casilla del camino. En azul verás su alcance.', true);
       break;
     case 'cancelar':
       partida.modo = 'normal';
@@ -207,7 +207,7 @@ function manejarAccion(accion, arg) {
     case 'mover-tope':
       partida.modo = 'mover';
       seleccionar(partida, j.defensas.verTope());
-      avisar('Toca el paso al que quieres mover el tope.', true);
+      avisar('Toca la casilla a la que quieres mover el tope.', true);
       break;
     case 'quitar-tope':
       return aplicar(j.quitarTope());
@@ -275,24 +275,24 @@ $('btn-salir').addEventListener('click', mostrarMenu);
 
 lienzo.addEventListener('click', (ev) => {
   if (!partida || partida.finEn !== null) return;
-  const paso = pasoEnPunto(lienzo, ev.clientX, ev.clientY);
-  if (paso === null) return;
+  const casilla = casillaEnPunto(lienzo, ev.clientX, ev.clientY);
+  if (casilla === null) return;
   const j = partida.juego;
   if (partida.modo === 'colocar' && partida.tipoAColocar) {
     partida.modo = 'normal';
-    partida.pasoResaltado = null;
-    const r = j.colocarDefensa(partida.tipoAColocar, paso);
+    partida.casillaResaltada = null;
+    const r = j.colocarDefensa(partida.tipoAColocar, casilla);
     if (r.ok) seleccionar(partida, j.defensas.verTope());
     return aplicar(r);
   }
   if (partida.modo === 'mover') {
     partida.modo = 'normal';
-    partida.pasoResaltado = null;
-    return aplicar(j.moverTope(paso));
+    partida.casillaResaltada = null;
+    return aplicar(j.moverTope(casilla));
   }
-  // seleccionar la defensa más reciente en ese paso
+  // seleccionar la defensa más reciente en esa casilla
   for (const d of j.defensas) {
-    if (d.getPosicionEnCamino() === paso) {
+    if (d.getCasilla() === casilla) {
       seleccionar(partida, d);
       return refrescar();
     }
@@ -300,11 +300,11 @@ lienzo.addEventListener('click', (ev) => {
 });
 
 lienzo.addEventListener('pointermove', (ev) => {
-  if (partida) partida.pasoResaltado = partida.modo === 'normal' ? null : pasoEnPunto(lienzo, ev.clientX, ev.clientY);
+  if (partida) partida.casillaResaltada = partida.modo === 'normal' ? null : casillaEnPunto(lienzo, ev.clientX, ev.clientY);
 });
 
 lienzo.addEventListener('pointerleave', () => {
-  if (partida) partida.pasoResaltado = null;
+  if (partida) partida.casillaResaltada = null;
 });
 
 // ------------------------------------------------------------------ INICIO

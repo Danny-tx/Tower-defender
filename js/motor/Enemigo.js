@@ -1,8 +1,11 @@
 import { azarEntero } from './Azar.js';
 
 /** @typedef {import('./CategoriaEnemigo.js').CategoriaEnemigo} CategoriaEnemigo */
-
-export const TOTAL_PASOS_CAMINO = 20;
+/**
+ * Qué clase de amenaza es; decide qué ruta toma.
+ * @typedef {'PLAGA' | 'ANIMAL' | 'CLIMA'} Amenaza
+ */
+/** @typedef {import('./Mapa.js').Ruta} Ruta */
 
 /**
  * Enemigo de una oleada. Las plantillas viven en el mazo (ListaCircular);
@@ -14,7 +17,10 @@ export class Enemigo {
   #vidaBase;
   #velocidadBase; // pasos por turno
   #vidaActual;
-  #posicion = 0; // 0 = inicio, TOTAL_PASOS_CAMINO = fin
+  #posicion = 0; // paso dentro de su ruta: 0 = Ficoa, ruta.pasos = Campo
+  #amenaza;
+  /** @type {Ruta | null} se asigna al empezar la oleada */
+  #ruta = null;
   #posicionAnterior = 0; // solo para animar el movimiento en la GUI
   #danioAlLlegar = 0; // ya escalado para su oleada
   // Ralentización temporal (munición HELADO)
@@ -26,8 +32,10 @@ export class Enemigo {
    * @param {CategoriaEnemigo} categoria
    * @param {number} vidaBase
    * @param {number} velocidadBase
+   * @param {Amenaza} amenaza
    */
-  constructor(nombre, categoria, vidaBase, velocidadBase) {
+  constructor(nombre, categoria, vidaBase, velocidadBase, amenaza) {
+    this.#amenaza = amenaza;
     this.#nombre = nombre;
     this.#categoria = categoria;
     this.#vidaBase = vidaBase;
@@ -42,7 +50,7 @@ export class Enemigo {
    */
   copiaEscalada(multiplicadorStats) {
     const vidaEscalada = Math.round(this.#vidaBase * multiplicadorStats);
-    const copia = new Enemigo(this.#nombre, this.#categoria, vidaEscalada, this.#velocidadBase);
+    const copia = new Enemigo(this.#nombre, this.#categoria, vidaEscalada, this.#velocidadBase, this.#amenaza);
     const cat = this.#categoria;
     const danioBase = azarEntero(cat.danioMaximo - cat.danioMinimo + 1) + cat.danioMinimo;
     copia.#danioAlLlegar = Math.round(danioBase * multiplicadorStats);
@@ -63,8 +71,9 @@ export class Enemigo {
       this.#turnosRalentizado--;
     }
     const avance = Math.max(1, Math.round(velocidadEfectiva)); // nunca se detiene por completo
-    this.#posicion = Math.min(this.#posicion + avance, limitePosicion);
-    return this.#posicion >= TOTAL_PASOS_CAMINO;
+    const meta = this.#ruta?.pasos ?? 0;
+    this.#posicion = Math.min(this.#posicion + avance, limitePosicion, meta);
+    return this.#posicion >= meta;
   }
 
   /**
@@ -96,6 +105,25 @@ export class Enemigo {
   recibirDanioPerforante(cantidad) {
     this.#vidaActual -= cantidad;
     return this.#vidaActual <= 0;
+  }
+
+  getAmenaza() {
+    return this.#amenaza;
+  }
+
+  /** @param {Ruta} ruta */
+  setRuta(ruta) {
+    this.#ruta = ruta;
+  }
+
+  /** @returns {Ruta | null} */
+  getRuta() {
+    return this.#ruta;
+  }
+
+  /** @returns {number} pasos que le faltan para llegar al Campo */
+  getPasosRestantes() {
+    return (this.#ruta?.pasos ?? 0) - this.#posicion;
   }
 
   getNombre() {
@@ -135,6 +163,7 @@ export class Enemigo {
   }
 
   toString() {
-    return `${this.#nombre} (HP:${this.#vidaActual}/${this.#vidaBase} Pos:${this.#posicion}/${TOTAL_PASOS_CAMINO})`;
+    const camino = this.#ruta ? ` Ruta ${this.#ruta.numero} · ${this.#posicion}/${this.#ruta.pasos}` : '';
+    return `${this.#nombre} (HP:${this.#vidaActual}/${this.#vidaBase}${camino})`;
   }
 }
