@@ -1,0 +1,10 @@
+{
+  "normal": {
+    "azar": 9.81,
+    "bien": 18.1
+  },
+  "hardcore": {
+    "azar": 9.03,
+    "bien": 14.07
+  }
+}

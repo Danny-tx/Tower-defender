@@ -2,3 +2,6 @@ TowerDefenseAmbato/
 record.txt
 sources.txt
 .claude/
+tests/
+docs/
+package.json
