@@ -251,6 +251,8 @@ function manejarAccion(accion, arg) {
       partida.modo = 'colocar';
       avisar('Toca una casilla del camino. En azul verás su alcance.', true);
       break;
+    case 'tecnologia':
+      return aplicar(j.desbloquearTecnologia(arg));
     case 'barricada':
       partida.modo = 'barricada';
       avisar('Toca una calle para cerrarla. Si ya tiene barricada, se quita.', true);

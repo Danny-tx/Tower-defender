@@ -68,11 +68,14 @@ export class Jugador {
     return Jugador.COSTO_BASE_VIDA + this.#comprasDeVidaRealizadas * Jugador.INCREMENTO_COSTO_VIDA;
   }
 
-  /** @returns {boolean} false si es hardcore, está al tope o no alcanza */
-  comprarVida() {
+  /**
+   * @param {number} [costo] el juego puede rebajarlo con una tecnología
+   * @returns {boolean} false si es hardcore, está al tope o no alcanza
+   */
+  comprarVida(costo = this.getCostoProximaCompraDeVida()) {
     if (this.#modoHardcore) return false;
     if (this.#vida >= Jugador.VIDA_MAXIMA) return false;
-    if (!this.gastarPuntos(this.getCostoProximaCompraDeVida())) return false;
+    if (!this.gastarPuntos(costo)) return false;
     this.#vida = Math.min(Jugador.VIDA_MAXIMA, this.#vida + Jugador.VIDA_POR_COMPRA);
     this.#comprasDeVidaRealizadas++;
     return true;

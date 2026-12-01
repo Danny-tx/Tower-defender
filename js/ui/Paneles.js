@@ -128,7 +128,7 @@ export function htmlAcciones(e) {
           <small>${esc(n.getDescripcion())}</small></div>
       </div>
       <div class="cifras">
-        <span><small>Daño</small><b>${d.getDanioCalculado()}</b></span>
+        <span><small>Daño</small><b>${j.danioDe(d)}</b></span>
         <span><small>Disparos</small><b>${d.getDisparosPorTurno()}</b></span>
         <span><small>Rango</small><b>${d.getRango()}</b></span>
       </div><p class="ubicacion">Está ${esc(j.mapa.describirUbicacion(d.getCasilla()))}.</p><div class="fila">`;
@@ -146,15 +146,15 @@ export function htmlAcciones(e) {
     }
     h += `<button data-accion="desmejorar" ${desactivar(!d.puedeDegradar())}>Degradar<small>+${j.reembolsoDegradar(d)} flores</small></button></div>`;
 
-    h += '<h3>Comprar munición <span class="etiqueta">arma el patrón</span></h3><div class="municiones">';
+    const rebaja = j.tecnologias.estaDesbloqueada('feria') ? ' · 25% menos en el total' : '';
+    h += `<h3>Comprar munición <span class="etiqueta">arma el patrón${rebaja}</span></h3><div class="municiones">`;
     for (const t of TipoMunicion.values()) {
       h += `<button class="btn-municion" data-accion="municion-agregar" data-arg="${t.clave}" title="Agregar ${esc(t.getNombre())}">
         ${img('municion-' + t.clave, 'icono-municion')}<span>${esc(t.getNombre())}<small>${t.getCosto() === 0 ? 'gratis' : t.getCosto() + ' c/u'}</small></span></button>`;
     }
-    let costo = 0;
+    const costo = j.costoPatron(e.borrador);
     let chips = '';
     for (const m of e.borrador) {
-      costo += m.getCosto();
       chips += `<span class="chip" title="${esc(m.getNombre())}">${img('municion-' + m.getTipo().clave)}</span>`;
     }
     const noSePuede = desactivar(e.borrador.estaVacia() || puntos < costo);
@@ -169,12 +169,32 @@ export function htmlAcciones(e) {
   h += '</section>';
 
   if (!j.jugador.isModoHardcore()) {
-    const costo = j.jugador.getCostoProximaCompraDeVida();
+    const costo = j.costoVida();
     const lleno = j.jugador.getVida() >= Jugador.VIDA_MAXIMA;
     h += `<section class="caja"><h2>Salud de los Guaytambos</h2><button class="btn-vida" data-accion="vida" ${desactivar(lleno || puntos < costo)}>
       ${img('icono-vida')}<span>Curar los Guaytambos (+15)<small>${lleno ? 'salud al máximo' : costo + ' flores (sube 10 cada compra)'}</small></span></button></section>`;
   }
-  return h;
+  return h + htmlTecnologias(j);
+}
+
+/** @param {Juego} j árbol de tecnologías como lista anidada, del árbol general */
+function htmlTecnologias(j) {
+  const puntos = j.jugador.getPuntos();
+  /** @param {import('../estructuras/ArbolGeneral.js').NodoGeneral<import('../motor/Tecnologias.js').Tecnologia>} nodo @returns {string} */
+  const rama = (nodo) => {
+    const { clave, nombre, costo, descripcion } = nodo.dato;
+    if (clave === 'riego' && j.jugador.isModoHardcore()) return '';
+    const comprada = j.tecnologias.estaDesbloqueada(clave);
+    const disponible = j.tecnologias.puedeDesbloquear(clave);
+    const estado = comprada ? 'comprada' : disponible ? 'disponible' : 'bloqueada';
+    const precio = comprada ? '✔' : `${costo} flores`;
+    let hijos = '';
+    for (const h of nodo.hijos) hijos += rama(h);
+    return `<li><button class="tec ${estado}" data-accion="tecnologia" data-arg="${clave}" ${desactivar(!disponible || puntos < costo)}>
+      <b>${esc(nombre)}</b><small>${esc(descripcion)} · ${precio}</small></button>${hijos ? `<ul>${hijos}</ul>` : ''}</li>`;
+  };
+  return `<section class="caja"><h2>Tecnologías <span class="etiqueta">árbol general → binario</span></h2>
+    <ul class="tecnologias">${rama(j.tecnologias.getRaizGeneral())}</ul></section>`;
 }
 
 /** @param {EstadoPaneles} e botón de barricada y rutas previstas */

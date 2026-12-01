@@ -7,6 +7,7 @@ import { GestorOleadas } from './GestorOleadas.js';
 import { Jugador } from './Jugador.js';
 import { Mapa } from './Mapa.js';
 import { MazoEnemigos } from './MazoEnemigos.js';
+import { Tecnologias } from './Tecnologias.js';
 
 /** @typedef {import('./TipoDefensa.js').TipoDefensa} TipoDefensa */
 /** @typedef {import('./Enemigo.js').Enemigo} Enemigo */
@@ -36,6 +37,13 @@ export const INCREMENTO_COSTO_POR_DEFENSA = 0.1;
 // Barricadas: cierran una calle durante una oleada
 export const COSTO_BARRICADA = 25;
 export const MAX_BARRICADAS = 2;
+// Efectos del árbol de tecnologías
+export const FLORES_EXTRA_ABONO = 1;
+export const FACTOR_COSTO_VIDA_RIEGO = 0.5;
+export const FACTOR_DANIO_RECETA = 1.1;
+export const FACTOR_COSTO_MUNICION_FERIA = 0.75;
+export const COSTO_BARRICADA_MADERA = 15;
+export const MAX_BARRICADAS_CUADRILLA = 3;
 
 /**
  * @param {TipoDefensa} tipo
@@ -65,6 +73,7 @@ export class Juego {
   /** @type {Pila<Defensa>} */
   defensas = new Pila();
   mapa = new Mapa();
+  tecnologias = new Tecnologias();
   #gestorOleadas;
   /** @type {Cola<Carril>} */
   #carriles = new Cola();
@@ -240,8 +249,7 @@ export class Juego {
    */
   comprarMunicion(d, patron, reemplazar) {
     if (patron.estaVacia()) return fallo('No se cargó ningún patrón.');
-    let costoTotal = 0;
-    for (const m of patron) costoTotal += m.getCosto();
+    const costoTotal = this.costoPatron(patron);
     if (!this.jugador.gastarPuntos(costoTotal)) {
       return fallo(`No tienes suficientes puntos (necesitas ${costoTotal}).`);
     }
@@ -252,8 +260,8 @@ export class Juego {
   /** @returns {Resultado} */
   comprarVida() {
     if (this.jugador.isModoHardcore()) return fallo('No disponible en modo hardcore.');
-    const costo = this.jugador.getCostoProximaCompraDeVida();
-    if (this.jugador.comprarVida()) {
+    const costo = this.costoVida();
+    if (this.jugador.comprarVida(costo)) {
       return exito(`Guaytambos curados. Salud del cultivo: ${this.jugador.getVida()}/${Jugador.VIDA_MAXIMA}`);
     }
     if (this.jugador.getVida() >= Jugador.VIDA_MAXIMA) return fallo('Los Guaytambos ya están en su salud máxima.');
@@ -261,15 +269,57 @@ export class Juego {
   }
 
   // ------------------------------------------------------------------
+  // TECNOLOGÍAS Y SUS EFECTOS
+  // ------------------------------------------------------------------
+
+  /**
+   * @param {string} clave
+   * @returns {Resultado}
+   */
+  desbloquearTecnologia(clave) {
+    const nodo = this.tecnologias.buscar(clave);
+    if (nodo === null) return fallo('Esa tecnología no existe.');
+    const { nombre, costo, descripcion } = nodo.dato;
+    if (this.tecnologias.estaDesbloqueada(clave)) return fallo(`${nombre} ya está desbloqueada.`);
+    if (clave === 'riego' && this.jugador.isModoHardcore()) return fallo('No disponible en modo hardcore.');
+    if (!this.tecnologias.puedeDesbloquear(clave)) {
+      const padre = this.tecnologias.buscar(/** @type {string} */ (this.tecnologias.padreGeneral(clave)));
+      return fallo(`Primero desbloquea ${padre?.dato.nombre}.`);
+    }
+    if (!this.jugador.gastarPuntos(costo)) return fallo(`No tienes suficientes puntos (necesitas ${costo}).`);
+    this.tecnologias.desbloquear(clave);
+    return exito(`Desbloqueaste ${nombre}: ${descripcion}.`);
+  }
+
+  /** @param {Defensa} d @returns {number} daño por disparo, con la receta si la hay */
+  danioDe(d) {
+    const danio = d.getDanioCalculado();
+    return this.tecnologias.estaDesbloqueada('receta') ? Math.round(danio * FACTOR_DANIO_RECETA) : danio;
+  }
+
+  /** @param {Iterable<Municion>} patron @returns {number} */
+  costoPatron(patron) {
+    let total = 0;
+    for (const m of patron) total += m.getCosto();
+    return this.tecnologias.estaDesbloqueada('feria') ? Math.round(total * FACTOR_COSTO_MUNICION_FERIA) : total;
+  }
+
+  /** @returns {number} costo de la próxima curación */
+  costoVida() {
+    const costo = this.jugador.getCostoProximaCompraDeVida();
+    return this.tecnologias.estaDesbloqueada('riego') ? Math.round(costo * FACTOR_COSTO_VIDA_RIEGO) : costo;
+  }
+
+  // ------------------------------------------------------------------
   // BARRICADAS
   // ------------------------------------------------------------------
 
   costoBarricada() {
-    return COSTO_BARRICADA;
+    return this.tecnologias.estaDesbloqueada('madera') ? COSTO_BARRICADA_MADERA : COSTO_BARRICADA;
   }
 
   maxBarricadas() {
-    return MAX_BARRICADAS;
+    return this.tecnologias.estaDesbloqueada('cuadrilla') ? MAX_BARRICADAS_CUADRILLA : MAX_BARRICADAS;
   }
 
   /** @returns {Cola<Barricada>} */
@@ -438,7 +488,7 @@ export class Juego {
         const objetivo = this.#buscarObjetivoPrioritario(d);
         if (objetivo === null) break; // no hay más enemigos al alcance de esta defensa
         const bala = d.getInventario().siguienteDisparo();
-        const murio = bala.aplicarEfecto(objetivo, d.getDanioCalculado());
+        const murio = bala.aplicarEfecto(objetivo, this.danioDe(d));
         this.#disparos.encolar({ defensa: d, objetivo, municion: bala, murio });
         this.#registro.encolar(
           `${d.getNombre()} dispara [${bala.getNombre()}] a ${objetivo.getNombre()}${murio ? ' (¡ELIMINADO!)' : ''}`,
@@ -450,7 +500,8 @@ export class Juego {
     // 4) Quitar muertos (sin desordenar las colas) y otorgar puntos
     for (const { enemigos } of this.#carriles) {
       for (const m of enemigos.extraerCoincidencias((e) => e.getVidaActual() <= 0)) {
-        const puntosGanados = this.#gestorOleadas.calcularPuntosPorEliminacion(m, this.jugador.getOleadaActual());
+        const abono = this.tecnologias.estaDesbloqueada('abono') ? FLORES_EXTRA_ABONO : 0;
+        const puntosGanados = this.#gestorOleadas.calcularPuntosPorEliminacion(m, this.jugador.getOleadaActual()) + abono;
         this.jugador.ganarPuntos(puntosGanados);
         this.jugador.registrarEliminacion();
         this.#bajas.encolar({ enemigo: m, puntos: puntosGanados });
@@ -511,7 +562,7 @@ export class Juego {
    * @param {Municion} municion
    */
   #aplicarDanioDeArea(d, objetivo, municion) {
-    const danioArea = Math.round(d.getDanioCalculado() * municion.getPorcentajeDanioArea());
+    const danioArea = Math.round(this.danioDe(d) * municion.getPorcentajeDanioArea());
     let encontrado = false;
     let alcanzados = 0;
     for (const vecino of this.getColaDeRuta(/** @type {Ruta} */ (objetivo.getRuta()))) {
