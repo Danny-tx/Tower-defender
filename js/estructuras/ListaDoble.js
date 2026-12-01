@@ -1,9 +1,9 @@
 import { NodoDoble } from './NodoDoble.js';
 
 /**
- * Lista doblemente enlazada. Uso: progresión de mejoras de cada defensa.
- * Con el puntero "anterior" se puede retroceder (desmejorar).
- * Expone los nodos porque la bifurcación de ramas se enlaza desde Defensa.
+ * Lista doblemente enlazada. Uso: las casillas de cada ruta del mapa.
+ * Con el puntero "anterior" el alcance de una defensa se mide hacia atrás.
+ * Expone los nodos para recorrerla en ambos sentidos.
  * @template T
  */
 export class ListaDoble {
@@ -49,5 +49,10 @@ export class ListaDoble {
   /** @returns {boolean} */
   estaVacia() {
     return this.#tamanio === 0;
+  }
+
+  /** @returns {Generator<T>} datos de cabeza a cola */
+  *[Symbol.iterator]() {
+    for (let nodo = this.#cabeza; nodo !== null; nodo = nodo.siguiente) yield nodo.dato;
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Nodo genérico doblemente enlazado (ListaDoble de mejoras):
+ * Nodo genérico doblemente enlazado (ListaDoble de casillas de una ruta):
  * permite avanzar y retroceder.
  * @template T
  */
