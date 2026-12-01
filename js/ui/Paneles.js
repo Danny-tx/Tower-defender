@@ -3,6 +3,9 @@ import { Jugador } from '../motor/Jugador.js';
 import { TipoDefensa } from '../motor/TipoDefensa.js';
 import { TipoMunicion } from '../motor/TipoMunicion.js';
 import { claveEnemigo, rutaSprite } from './Sprites.js';
+import { esc } from './Texto.js';
+import { htmlArbolBinario, htmlArbolGeneral } from './VisorArboles.js';
+import { htmlVisorMapa } from './VisorMapa.js';
 
 /** @typedef {import('../motor/Juego.js').Juego} Juego */
 /** @typedef {import('../motor/Defensa.js').Defensa} Defensa */
@@ -12,6 +15,7 @@ import { claveEnemigo, rutaSprite } from './Sprites.js';
 /** @typedef {import('../estructuras/Cola.js').Cola<Municion>} ColaMunicion */
 /** @typedef {import('../estructuras/NodoArbol.js').NodoArbol<NivelMejora>} NodoNivel */
 /** @typedef {'normal' | 'colocar' | 'mover' | 'barricada'} ModoInteraccion */
+/** @typedef {'colas' | 'mapa' | 'arboles'} Pestania */
 
 /**
  * @typedef {object} EstadoPaneles
@@ -20,15 +24,12 @@ import { claveEnemigo, rutaSprite } from './Sprites.js';
  * @property {ModoInteraccion} modo
  * @property {TipoDefensa | null} tipoAColocar
  * @property {ColaMunicion} borrador patrón de munición que se está armando
+ * @property {Pestania} pestania parte visible de las estructuras en vivo
+ * @property {import('../motor/Mapa.js').Lugar | null} recorrido lugar resaltado en el recorrido del grafo
  */
 
 /** Paneles HTML: HUD, acciones, estructuras en vivo y resumen final. */
 
-
-/** @param {string} texto */
-function esc(texto) {
-  return texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
 
 /**
  * Imagen pixel art.
@@ -261,8 +262,43 @@ function htmlColas(j) {
   return h;
 }
 
+const PESTANIAS = /** @type {const} */ ([['colas', 'Colas y Pila'], ['mapa', 'Mapa (grafo)'], ['arboles', 'Árboles']]);
+
 /** @param {EstadoPaneles} e */
 export function htmlEstructuras(e) {
+  let h = '<nav class="pestanias ancho">';
+  for (const [clave, titulo] of PESTANIAS) {
+    h += `<button class="${e.pestania === clave ? 'activa' : ''}" data-accion="pestania" data-arg="${clave}">${titulo}</button>`;
+  }
+  h += '</nav>';
+  if (e.pestania === 'mapa') return h + htmlPestaniaMapa(e);
+  if (e.pestania === 'arboles') return h + htmlPestaniaArboles(e);
+  return h + htmlPestaniaColas(e);
+}
+
+/** @param {EstadoPaneles} e */
+function htmlPestaniaMapa(e) {
+  return `<section class="caja ancho"><h2>Mapa de Ambato <span class="etiqueta">Grafo en multilista</span></h2>
+    <button data-accion="recorrer-mapa">Ver recorrido<small>búsqueda recursiva de las rutas</small></button>
+    ${htmlVisorMapa(e.juego, e.recorrido)}</section>`;
+}
+
+/** @param {EstadoPaneles} e árbol de mejoras y tecnologías en sus dos formas */
+function htmlPestaniaArboles(e) {
+  const d = e.seleccion;
+  const t = e.juego.tecnologias;
+  // se resalta la última tecnología comprada, en los dos árboles a la vez
+  const ultima = t.getUltimaDesbloqueada();
+  const texto = (/** @type {import('../motor/Tecnologias.js').Tecnologia} */ x) => x.nombre;
+  const esUltima = (/** @type {import('../motor/Tecnologias.js').Tecnologia} */ x) => x.clave === ultima;
+  return `<section class="caja ancho"><h2>Árbol de mejoras <span class="etiqueta">Árbol binario · bajar = mejorar · subir al padre = degradar</span></h2>
+    ${d === null ? '<p class="vacio">Selecciona una defensa para ver su árbol.</p>' : htmlArbol(d)}</section>
+    <section class="caja"><h2>Tecnologías <span class="etiqueta">árbol general</span></h2>${htmlArbolGeneral(t.getRaizGeneral(), texto, esUltima)}</section>
+    <section class="caja"><h2>La misma, en binario <span class="etiqueta">izq = primer hijo · der = siguiente hermano</span></h2>${htmlArbolBinario(t.getRaizBinaria(), texto, esUltima)}</section>`;
+}
+
+/** @param {EstadoPaneles} e */
+function htmlPestaniaColas(e) {
   const j = e.juego;
   let h = htmlColas(j);
 
@@ -281,12 +317,10 @@ export function htmlEstructuras(e) {
   }
   h += `${j.defensas.estaVacia() ? '<p class="vacio">[ vacía ]</p>' : ''}<div class="base">base</div></div></section>`;
 
-  // Cola circular de munición + árbol de mejoras de la defensa seleccionada
+  // Cola circular de munición de la defensa seleccionada
   const d = e.seleccion;
   h += `<section class="caja"><h2>Patrón de munición <span class="etiqueta">Cola circular</span></h2>
     ${d === null ? '<p class="vacio">Selecciona una defensa para ver su patrón.</p>' : htmlPatron(d)}</section>`;
-  h += `<section class="caja ancho"><h2>Árbol de mejoras <span class="etiqueta">Árbol binario · bajar = mejorar · subir al padre = degradar</span></h2>
-    ${d === null ? '<p class="vacio">Selecciona una defensa para ver su árbol.</p>' : htmlArbol(d)}</section>`;
   return h;
 }
 
@@ -414,8 +448,9 @@ export function htmlResumen(j, recordPrevio, esNuevo) {
 /**
  * Tabla de un Salón de la Fama, de mayor a menor.
  * @param {import('../motor/SalonFama.js').SalonFama} salon
+ * @param {number | null} [resaltado] orden de la entrada visitada en el recorrido
  */
-export function htmlSalon(salon) {
+export function htmlSalon(salon, resaltado = null) {
   const modo = salon.hardcore ? 'hardcore' : 'normal';
   const titulo = `<h3>${salon.hardcore ? 'Hardcore' : 'Normal'}</h3>`;
   const mayor = salon.getArbol().obtenerMayor();
@@ -424,10 +459,13 @@ export function htmlSalon(salon) {
   let filas = '';
   let puesto = 1;
   for (const e of salon.tabla()) {
-    filas += `<tr><td>${puesto++}</td><td class="nombre">${esc(e.nombre)}</td><td>${e.oleada}</td><td>${e.eliminados}</td><td><b>${e.puntaje}</b></td>
+    filas += `<tr class="${e.orden === resaltado ? 'resaltado' : ''}"><td>${puesto++}</td><td class="nombre">${esc(e.nombre)}</td><td>${e.oleada}</td><td>${e.eliminados}</td><td><b>${e.puntaje}</b></td>
       <td><button class="btn-chico" data-accion="baja" data-arg="${modo}:${e.orden}" title="Dar de baja">✕</button></td></tr>`;
   }
   return `<div class="salon">${titulo}
     <p class="extremos">Mayor: <b>${mayor.puntaje}</b> · Menor: <b>${menor.puntaje}</b></p>
-    <table><thead><tr><th>#</th><th>Nombre</th><th>Oleada</th><th>Bajas</th><th>Puntaje</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
+    <table><thead><tr><th>#</th><th>Nombre</th><th>Oleada</th><th>Bajas</th><th>Puntaje</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <button class="btn-chico" data-accion="recorrer-salon" data-arg="${modo}">Ver recorrido inorden</button>
+    <p class="etiqueta">Árbol binario de búsqueda</p>
+    <div class="tabla-scroll">${htmlArbolBinario(salon.getArbol().getRaiz(), (e) => `${e.nombre} · ${e.puntaje}`, (e) => e.orden === resaltado)}</div></div>`;
 }

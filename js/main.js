@@ -1,6 +1,7 @@
 import { Cola } from './estructuras/Cola.js';
 import { sembrar } from './motor/Azar.js';
 import { Juego } from './motor/Juego.js';
+import { INICIO, META } from './motor/Mapa.js';
 import { Municion } from './motor/Municion.js';
 import { registroUnico, SalonFama } from './motor/SalonFama.js';
 import { TipoDefensa } from './motor/TipoDefensa.js';
@@ -27,6 +28,8 @@ import { precargarSprites } from './ui/Sprites.js';
 const MS_POR_TURNO = 1200;
 /** Tiempo que se ve el último turno antes de la pantalla de Game Over, en ms. */
 const MS_ANTES_DEL_FIN = 2400;
+/** Tiempo en cada paso de un recorrido animado, en ms. */
+const MS_POR_VISITA = 500;
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -48,8 +51,12 @@ function almacenLocal() {
   }
 }
 
-function pintarSalonMenu() {
-  $('menu-salon').innerHTML = htmlSalon(salones.normal) + htmlSalon(salones.hardcore);
+/**
+ * @param {number | null} [enNormal] entrada resaltada en el modo normal
+ * @param {number | null} [enHardcore] entrada resaltada en hardcore
+ */
+function pintarSalonMenu(enNormal = null, enHardcore = null) {
+  $('menu-salon').innerHTML = htmlSalon(salones.normal, enNormal) + htmlSalon(salones.hardcore, enHardcore);
 }
 
 /** Registra la partida terminada con el nombre escrito (una sola vez). */
@@ -65,6 +72,7 @@ function guardarPendiente() {
 function darDeBaja(arg) {
   const [modo, orden] = arg.split(':');
   const salon = modo === 'hardcore' ? salones.hardcore : salones.normal;
+  detenerRecorrido();
   salon.darDeBaja(Number(orden));
   pintarSalonMenu();
   if (!$('pantalla-fin').hidden) $('fin-salon').innerHTML = htmlSalon(salon);
@@ -81,8 +89,57 @@ function leerSemilla() {
   return Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
+/** @type {ReturnType<typeof setInterval> | null} recorrido animado en curso */
+let temporizador = null;
+
+function detenerRecorrido() {
+  if (temporizador !== null) clearInterval(temporizador);
+  temporizador = null;
+  if (partida) partida.recorrido = null;
+}
+
+/**
+ * Muestra los pasos de un recorrido uno a uno; al final pinta null.
+ * @template T
+ * @param {T[]} pasos
+ * @param {(paso: T | null) => void} pintar
+ */
+function animarRecorrido(pasos, pintar) {
+  detenerRecorrido();
+  let i = 0;
+  pintar(pasos[0] ?? null);
+  temporizador = setInterval(() => {
+    if (++i < pasos.length) return pintar(pasos[i]);
+    detenerRecorrido();
+    pintar(null);
+  }, MS_POR_VISITA);
+}
+
+/** Anima los vértices que visita la búsqueda de rutas en el grafo. */
+function recorrerMapa() {
+  if (!partida) return;
+  const p = partida;
+  /** @type {import('./motor/Mapa.js').Lugar[]} */
+  const visitas = [];
+  p.juego.mapa.grafo.caminosSimples(INICIO, META, (lugar) => visitas.push(lugar));
+  animarRecorrido(visitas, (lugar) => {
+    p.recorrido = lugar;
+    refrescar();
+  });
+}
+
+/** @param {string} modo "normal" o "hardcore" */
+function recorrerSalon(modo) {
+  const salon = modo === 'hardcore' ? salones.hardcore : salones.normal;
+  animarRecorrido([...salon.getArbol().inorden()].map((e) => e.orden), (orden) => {
+    if ($('pantalla-fin').hidden) pintarSalonMenu(modo === 'hardcore' ? null : orden, modo === 'hardcore' ? orden : null);
+    else $('fin-salon').innerHTML = htmlSalon(salon, orden);
+  });
+}
+
 /** @param {string} id */
 function mostrarPantalla(id) {
+  detenerRecorrido();
   for (const p of ['pantalla-menu', 'pantalla-juego', 'pantalla-fin']) $(p).hidden = p !== id;
   window.scrollTo(0, 0);
 }
@@ -105,6 +162,8 @@ function iniciarPartida(hardcore) {
     modo: 'normal',
     tipoAColocar: null,
     borrador: new Cola(),
+    pestania: 'colas',
+    recorrido: null,
     pausa: true,
     velocidad: 1,
     acumulado: 0,
@@ -224,6 +283,7 @@ function bucle(ahora) {
       casillaResaltada: partida.casillaResaltada,
       fantasma,
       pausa: partida.pausa,
+      lugarResaltado: partida.recorrido,
       ahora,
     });
   }
@@ -242,6 +302,7 @@ function manejarAccion(accion, arg) {
     return mostrarMenu();
   }
   if (accion === 'baja') return darDeBaja(arg);
+  if (accion === 'recorrer-salon') return recorrerSalon(arg);
   if (!partida || partida.finEn !== null) return;
   const j = partida.juego;
   const d = partida.seleccion;
@@ -251,6 +312,12 @@ function manejarAccion(accion, arg) {
       partida.modo = 'colocar';
       avisar('Toca una casilla del camino. En azul verás su alcance.', true);
       break;
+    case 'pestania':
+      detenerRecorrido();
+      partida.pestania = /** @type {import('./ui/Paneles.js').Pestania} */ (arg);
+      break;
+    case 'recorrer-mapa':
+      return recorrerMapa();
     case 'tecnologia':
       return aplicar(j.desbloquearTecnologia(arg));
     case 'barricada':

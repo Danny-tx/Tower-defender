@@ -87,6 +87,13 @@ export class Tecnologias {
     return padre !== null && !this.estaDesbloqueada(clave) && this.estaDesbloqueada(padre);
   }
 
+  /** @returns {string} clave de la última comprada (al inicio, la raíz) */
+  getUltimaDesbloqueada() {
+    let ultima = this.#general.dato.clave;
+    for (const c of this.#desbloqueadas) ultima = c;
+    return ultima;
+  }
+
   /**
    * @param {string} clave
    * @returns {boolean} false si no se puede

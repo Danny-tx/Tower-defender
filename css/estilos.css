@@ -1118,6 +1118,116 @@ canvas.colocando {
   animation: latido 0.8s steps(2) infinite;
 }
 
+/* ---------------- Visor de estructuras ---------------- */
+.pestanias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pestanias button.activa {
+  background: #fff3a0;
+  outline: 3px solid var(--flor);
+}
+
+.visor-mapa h3 small {
+  font-family: var(--letra);
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.fila-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.vertice,
+.arco,
+.nodo-arbol {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #fff;
+  outline: 2px solid var(--borde);
+}
+
+.vertice {
+  min-width: 190px;
+}
+
+.vertice small {
+  display: block;
+  color: var(--suave);
+}
+
+.vertice.resaltado,
+.nodo-arbol.resaltado,
+.salon tr.resaltado {
+  background: #fff3a0;
+  outline: 3px solid var(--flor);
+}
+
+.tabla-scroll {
+  overflow-x: auto;
+}
+
+.matriz,
+.rutas {
+  border-collapse: collapse;
+}
+
+.matriz th,
+.matriz td,
+.rutas th,
+.rutas td {
+  padding: 3px 8px;
+  text-align: center;
+  border: 2px solid var(--papel3);
+}
+
+.matriz tbody th,
+.rutas tbody th {
+  text-align: left;
+  font-weight: normal;
+}
+
+.matriz td.hay {
+  background: #d6f0c2;
+}
+
+.matriz td.cero {
+  color: var(--suave);
+}
+
+.rutas tr.no-disponible {
+  color: var(--rojo);
+}
+
+.arbol-visor,
+.arbol-visor ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arbol-visor ul {
+  margin-left: 10px;
+  padding-left: 14px;
+  border-left: 3px solid var(--borde);
+}
+
+.arbol-visor li {
+  margin-top: 8px;
+  white-space: nowrap;
+}
+
+.arbol-visor .lado {
+  margin-right: 6px;
+  color: var(--suave);
+}
+
 /* ---------------- Tecnologías ---------------- */
 .tecnologias,
 .tecnologias ul {

@@ -17,6 +17,7 @@ import { claveEnemigo, COLOR_MUNICION, sprite } from './Sprites.js';
  * @property {number | null} casillaResaltada
  * @property {{ clave: string, rango: number } | null} fantasma defensa que se está colocando
  * @property {boolean} pausa
+ * @property {import('../motor/Mapa.js').Lugar | null} lugarResaltado recorrido del grafo
  * @property {number} ahora ms (performance.now)
  */
 
@@ -155,6 +156,7 @@ export function dibujar(ctx, v) {
   dibujarEnemigos(ctx, v);
   dibujarDisparos(ctx, v);
   dibujarEfectos(ctx, v.ahora);
+  if (v.lugarResaltado) dibujarVisita(ctx, v.lugarResaltado, v.ahora);
   dibujarAvisos(ctx, v);
 }
 
@@ -328,6 +330,21 @@ function pintarPuesto(ctx, x, y) {
   for (let k = 0; k < 6; k++) rect(ctx, k % 2 ? '#fff8e8' : '#d9366f', x + 4 + k * 4, y + 4, 4, 8);
   rect(ctx, '#8a6038', x + 4, y + 20, 24, 7);
   for (let k = 0; k < 5; k++) rect(ctx, k % 2 ? '#f08a5d' : '#8fd16f', x + 6 + k * 4, y + 17, 3, 3);
+}
+
+/**
+ * Anillo sobre el lugar que visita el recorrido del grafo.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Lugar} lugar
+ * @param {number} ahora
+ */
+function dibujarVisita(ctx, lugar, ahora) {
+  const [x, y] = centroCelda(CELDAS[MAPA.casillaDeLugar(lugar)]);
+  ctx.strokeStyle = Math.floor(ahora / 150) % 2 === 0 ? '#ffffff' : '#d9366f';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, 18, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 // ------------------------------------------------------------------ barricadas
