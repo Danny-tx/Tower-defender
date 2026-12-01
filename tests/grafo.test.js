@@ -58,6 +58,21 @@ test('altas y bajas mantienen el contador de referencia', () => {
   assert.equal(g.gradoEntrada('C'), 1);
 });
 
+test('insertarArco puede reponer un arco en su posición original', () => {
+  const g = ejemplo();
+  assert.equal(g.posicionArco('A', 'C'), 0);
+  assert.equal(g.posicionArco('A', 'B'), -1);
+  g.eliminarArco('A', 'C');
+  assert.equal(g.insertarArco('A', 'C', 1, 0), true);
+  assert.equal(lista(g.obtenerAdyacentes('A')), 'CD');
+  g.insertarArco('A', 'B', 1, 1);
+  assert.equal(lista(g.obtenerAdyacentes('A')), 'CBD');
+  g.insertarArco('A', 'E', 1, 99); // posición fuera de rango: al final
+  assert.equal(lista(g.obtenerAdyacentes('A')), 'CBDE');
+  assert.equal(g.gradoEntrada('C'), 2); // A -> C y B -> C
+  assert.equal(g.gradoEntrada('B'), 1);
+});
+
 test('eliminar el primer y el último vértice deja la lista usable', () => {
   const g = ejemplo();
   g.eliminarVertice('A');

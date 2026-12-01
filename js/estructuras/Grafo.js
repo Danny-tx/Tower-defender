@@ -50,26 +50,44 @@ export class Grafo {
   }
 
   /**
-   * Agrega el arco origen -> destino al final de la lista del origen.
+   * Agrega el arco origen -> destino en la lista del origen: al final, o en la
+   * posición indicada (0 = primero). Con la posición se puede reponer un arco
+   * eliminado justo donde estaba.
    * @param {T} origen
    * @param {T} destino
    * @param {number} peso
+   * @param {number} [posicion] si pasa del final, se agrega al final
    * @returns {boolean} false si falta un vértice o el arco ya existía
    */
-  insertarArco(origen, destino, peso) {
+  insertarArco(origen, destino, peso, posicion = Number.MAX_SAFE_INTEGER) {
     const desde = this.#buscar(origen);
     const hasta = this.#buscar(destino);
     if (desde === null || hasta === null || this.#buscarArco(desde, destino) !== null) return false;
     const nuevo = new NodoArco(hasta, peso);
-    if (desde.primerArco === null) {
+    if (desde.primerArco === null || posicion <= 0) {
+      nuevo.siguiente = desde.primerArco;
       desde.primerArco = nuevo;
     } else {
       let arco = desde.primerArco;
-      while (arco.siguiente !== null) arco = arco.siguiente;
+      for (let i = 1; i < posicion && arco.siguiente !== null; i++) arco = arco.siguiente;
+      nuevo.siguiente = arco.siguiente;
       arco.siguiente = nuevo;
     }
     hasta.referencias++;
     return true;
+  }
+
+  /**
+   * @param {T} origen
+   * @param {T} destino
+   * @returns {number} posición del arco en la lista del origen (0 = primero), o -1
+   */
+  posicionArco(origen, destino) {
+    let i = 0;
+    for (let arco = this.#buscar(origen)?.primerArco ?? null; arco !== null; arco = arco.siguiente, i++) {
+      if (arco.destino.dato === destino) return i;
+    }
+    return -1;
   }
 
   /**

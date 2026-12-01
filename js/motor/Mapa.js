@@ -139,19 +139,28 @@ export class Mapa {
   cerrarCalle(origen, destino) {
     const peso = this.grafo.getPeso(origen, destino);
     if (peso === null) return false;
+    const posicion = this.grafo.posicionArco(origen, destino);
     this.grafo.eliminarArco(origen, destino);
     if (this.grafo.existeCamino(INICIO, META)) return true;
-    this.grafo.insertarArco(origen, destino, peso);
+    this.grafo.insertarArco(origen, destino, peso, posicion); // se repone donde estaba
     return false;
   }
 
   /**
+   * Vuelve a poner la calle en el lugar que le toca en la lista de arcos de su
+   * origen (el orden de CALLES), así la multilista queda como al inicio.
    * @param {Lugar} origen
    * @param {Lugar} destino
    */
   abrirCalle(origen, destino) {
+    let posicion = 0;
     for (const [o, d, pasos] of CALLES) {
-      if (o === origen && d === destino) this.grafo.insertarArco(o, d, pasos);
+      if (o !== origen) continue;
+      if (d === destino) {
+        this.grafo.insertarArco(o, d, pasos, posicion);
+        return;
+      }
+      if (this.grafo.sonAdyacentes(o, d)) posicion++; // calles anteriores que siguen abiertas
     }
   }
 

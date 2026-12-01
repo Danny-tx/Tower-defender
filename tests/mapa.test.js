@@ -59,6 +59,21 @@ test('cerrar calles nunca deja el campo sin camino', () => {
   assert.equal(m.cerrarCalle('campo', 'ficoa'), false);
 });
 
+test('cerrar y abrir calles deja la multilista exactamente como estaba', () => {
+  const m = new Mapa();
+  const multilista = () => [...m.grafo].map((v) => `${v}:${[...m.grafo.obtenerAdyacentes(v)].join(',')}`).join(' ');
+  const original = multilista();
+  m.cerrarCalle('montalvo', 'reloj');
+  assert.equal(m.cerrarCalle('ficoa', 'catedral'), false); // rechazada: se repone
+  m.abrirCalle('montalvo', 'reloj');
+  assert.equal(multilista(), original);
+  m.cerrarCalle('ficoa', 'catedral');
+  m.cerrarCalle('catedral', 'reloj');
+  m.abrirCalle('ficoa', 'catedral'); // se abre en otro orden
+  m.abrirCalle('catedral', 'reloj');
+  assert.equal(multilista(), original);
+});
+
 test('ubicaciones y casillas inexistentes', () => {
   const m = new Mapa();
   assert.equal(m.describirUbicacion(m.casillaDeLugar('catedral')), 'en Catedral');
