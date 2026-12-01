@@ -2,9 +2,10 @@ import { Cola } from './estructuras/Cola.js';
 import { sembrar } from './motor/Azar.js';
 import { Juego } from './motor/Juego.js';
 import { Municion } from './motor/Municion.js';
+import { registroUnico, SalonFama } from './motor/SalonFama.js';
 import { TipoDefensa } from './motor/TipoDefensa.js';
 import { TipoMunicion } from './motor/TipoMunicion.js';
-import { htmlAcciones, htmlBitacora, htmlEstructuras, htmlHud, htmlResumen } from './ui/Paneles.js';
+import { htmlAcciones, htmlBitacora, htmlEstructuras, htmlHud, htmlResumen, htmlSalon } from './ui/Paneles.js';
 import { guardarRecord, leerRecord } from './ui/Record.js';
 import { anunciarDerrota, dibujar, invalidarFondo, limpiarEfectos, casillaEnPunto, prepararLienzo, registrarEfectos } from './ui/Render.js';
 import { precargarSprites } from './ui/Sprites.js';
@@ -34,6 +35,40 @@ const ctx = prepararLienzo(lienzo);
 const semilla = leerSemilla();
 /** @type {Partida | null} */
 let partida = null;
+const salones = { normal: new SalonFama(almacenLocal(), false), hardcore: new SalonFama(almacenLocal(), true) };
+/** @type {{ salon: SalonFama, guardar: ReturnType<typeof registroUnico> } | null} partida terminada sin registrar */
+let pendiente = null;
+
+/** @returns {Storage | null} null si el navegador bloquea el almacenamiento */
+function almacenLocal() {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function pintarSalonMenu() {
+  $('menu-salon').innerHTML = htmlSalon(salones.normal) + htmlSalon(salones.hardcore);
+}
+
+/** Registra la partida terminada con el nombre escrito (una sola vez). */
+function guardarPendiente() {
+  if (pendiente === null) return;
+  pendiente.guardar(/** @type {HTMLInputElement} */ ($('nombre-jugador')).value);
+  $('form-salon').hidden = true;
+  $('fin-salon').innerHTML = htmlSalon(pendiente.salon);
+  pendiente = null;
+}
+
+/** @param {string} arg "modo:orden" */
+function darDeBaja(arg) {
+  const [modo, orden] = arg.split(':');
+  const salon = modo === 'hardcore' ? salones.hardcore : salones.normal;
+  salon.darDeBaja(Number(orden));
+  pintarSalonMenu();
+  if (!$('pantalla-fin').hidden) $('fin-salon').innerHTML = htmlSalon(salon);
+}
 
 /**
  * Modo debug: ?seed=123 fija la semilla aleatoria.
@@ -56,6 +91,7 @@ function mostrarMenu() {
   partida = null;
   $('menu-record-normal').textContent = String(leerRecord(false));
   $('menu-record-hardcore').textContent = String(leerRecord(true));
+  pintarSalonMenu();
   mostrarPantalla('pantalla-menu');
 }
 
@@ -88,6 +124,11 @@ function terminarPartida(juego) {
   const esNuevo = oleada > previo;
   if (esNuevo) guardarRecord(hardcore, oleada);
   $('resumen-fin').innerHTML = htmlResumen(juego, previo, esNuevo);
+  const salon = hardcore ? salones.hardcore : salones.normal;
+  pendiente = { salon, guardar: registroUnico(salon, oleada, juego.jugador.getEnemigosEliminados()) };
+  /** @type {HTMLInputElement} */ ($('nombre-jugador')).value = '';
+  $('form-salon').hidden = false;
+  $('fin-salon').innerHTML = htmlSalon(salon);
   partida = null;
   mostrarPantalla('pantalla-fin');
 }
@@ -196,7 +237,11 @@ function bucle(ahora) {
  * @param {string} arg
  */
 function manejarAccion(accion, arg) {
-  if (accion === 'menu') return mostrarMenu();
+  if (accion === 'menu') {
+    guardarPendiente();
+    return mostrarMenu();
+  }
+  if (accion === 'baja') return darDeBaja(arg);
   if (!partida || partida.finEn !== null) return;
   const j = partida.juego;
   const d = partida.seleccion;
@@ -282,6 +327,11 @@ $('btn-velocidad').addEventListener('click', () => {
 });
 
 $('btn-salir').addEventListener('click', mostrarMenu);
+
+$('form-salon').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  guardarPendiente();
+});
 
 lienzo.addEventListener('click', (ev) => {
   if (!partida || partida.finEn !== null) return;

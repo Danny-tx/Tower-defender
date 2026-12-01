@@ -53,6 +53,10 @@
           <img class="px" src="assets/sprites/icono-oleada.png" alt="" /> Récord Normal: oleada <span id="menu-record-normal">0</span>
           · Hardcore: oleada <span id="menu-record-hardcore">0</span>
         </p>
+        <details class="salon-caja">
+          <summary>Salón de la Fama</summary>
+          <div id="menu-salon"></div>
+        </details>
         <p id="menu-debug" class="debug" hidden></p>
       </div>
     </section>
@@ -93,7 +97,18 @@
 
     <!-- GAME OVER -->
     <section id="pantalla-fin" class="pantalla" hidden>
-      <div id="resumen-fin" class="tarjeta menu fin"></div>
+      <div class="tarjeta menu fin">
+        <div id="resumen-fin"></div>
+        <form id="form-salon" class="form-salon">
+          <label for="nombre-jugador">Tu nombre para el Salón de la Fama</label>
+          <div class="fila">
+            <input id="nombre-jugador" maxlength="12" autocomplete="off" placeholder="Anónimo" />
+            <button type="submit" class="btn-principal">Guardar</button>
+          </div>
+        </form>
+        <div id="fin-salon" class="salon-caja"></div>
+        <button class="btn-principal grande" data-accion="menu">Volver al menú</button>
+      </div>
     </section>
 
     <script type="module" src="js/main.js"></script>

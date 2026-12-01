@@ -388,6 +388,26 @@ export function htmlResumen(j, recordPrevio, esNuevo) {
       <div class="stat">${img('icono-flor', 'stat-icono')}<div><small>Flores totales</small><b>${jug.getPuntosTotalesAcumulados()}</b></div></div>
       <div class="stat">${img(jug.isModoHardcore() ? 'icono-eliminados' : 'icono-vida', 'stat-icono')}<div><small>Modo</small><b>${jug.isModoHardcore() ? 'Hardcore' : 'Normal'}</b></div></div>
     </div>
-    <p class="record${esNuevo ? ' nuevo' : ''}">${esNuevo ? `¡NUEVO RÉCORD ${modo}! (antes: oleada ${recordPrevio})` : `Récord ${modo}: oleada ${recordPrevio}`}</p>
-    <button class="btn-principal grande" data-accion="menu">Volver al menú</button>`;
+    <p class="record${esNuevo ? ' nuevo' : ''}">${esNuevo ? `¡NUEVO RÉCORD ${modo}! (antes: oleada ${recordPrevio})` : `Récord ${modo}: oleada ${recordPrevio}`}</p>`;
+}
+
+/**
+ * Tabla de un Salón de la Fama, de mayor a menor.
+ * @param {import('../motor/SalonFama.js').SalonFama} salon
+ */
+export function htmlSalon(salon) {
+  const modo = salon.hardcore ? 'hardcore' : 'normal';
+  const titulo = `<h3>${salon.hardcore ? 'Hardcore' : 'Normal'}</h3>`;
+  const mayor = salon.getArbol().obtenerMayor();
+  const menor = salon.getArbol().obtenerMenor();
+  if (mayor === null || menor === null) return `<div class="salon">${titulo}<p class="vacio">Todavía no hay nombres.</p></div>`;
+  let filas = '';
+  let puesto = 1;
+  for (const e of salon.tabla()) {
+    filas += `<tr><td>${puesto++}</td><td class="nombre">${esc(e.nombre)}</td><td>${e.oleada}</td><td>${e.eliminados}</td><td><b>${e.puntaje}</b></td>
+      <td><button class="btn-chico" data-accion="baja" data-arg="${modo}:${e.orden}" title="Dar de baja">✕</button></td></tr>`;
+  }
+  return `<div class="salon">${titulo}
+    <p class="extremos">Mayor: <b>${mayor.puntaje}</b> · Menor: <b>${menor.puntaje}</b></p>
+    <table><thead><tr><th>#</th><th>Nombre</th><th>Oleada</th><th>Bajas</th><th>Puntaje</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
 }

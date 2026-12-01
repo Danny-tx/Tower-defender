@@ -1118,6 +1118,63 @@ canvas.colocando {
   animation: latido 0.8s steps(2) infinite;
 }
 
+/* ---------------- Salón de la Fama ---------------- */
+.salon-caja {
+  max-width: 520px;
+  margin: 14px auto;
+  text-align: left;
+}
+
+.salon-caja summary {
+  text-align: center;
+  cursor: pointer;
+}
+
+.salon h3 {
+  margin: 12px 0 4px;
+  font-family: var(--pixel);
+  font-size: 10px;
+}
+
+.salon .extremos {
+  margin: 0 0 6px;
+}
+
+.salon table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.salon th,
+.salon td {
+  padding: 3px 6px;
+  text-align: right;
+  border-bottom: 2px solid var(--papel3);
+}
+
+.salon th:nth-child(2),
+.salon td.nombre {
+  text-align: left;
+}
+
+.form-salon {
+  margin: 14px 0;
+}
+
+.form-salon .fila {
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.form-salon input {
+  width: 14ch;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--texto);
+  background: #fff;
+  border: 2px solid var(--borde);
+}
+
 /* ---------------- Responsive ---------------- */
 @media (max-width: 1000px) {
   .tablero {
